@@ -1993,7 +1993,11 @@ impl Project<'_> {
                         }
                         let mut anchor = boxes.get(&m.elements.id(g)?)?.anchor(m, g, point);
                         if anchor.attachment.is_none() && db.is(key, "database") {
-                            let reversed = self.walls.get(&native_guid(g.as_u128()).as_u128()).map(|w| w.reversed);
+                            let wall = match m.elements.get(g) {
+                                Some(Element::Door(o) | Element::Window(o)) => o.host,
+                                _ => g,
+                            };
+                            let reversed = self.walls.get(&native_guid(wall.as_u128()).as_u128()).map(|w| w.reversed);
                             anchor.attachment = dimensions::plan_point(m, g, db.get([first, last][i]), point, reversed);
                         }
                         if let Some(openarchistudio_core::model::WitnessAttachment::Boundary { vertex, projection, .. }) =

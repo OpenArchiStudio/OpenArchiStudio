@@ -1779,8 +1779,10 @@ impl WitnessAttachment {
         match self {
             Self::WallEnd { point: P2(x, y), .. } => x.abs() <= MAX_COORD && y.abs() <= MAX_COORD,
             Self::WallVertex { key, point: P2(x, y) } => key != 0 && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD,
-            Self::Reference { face, point: P2(x, y), .. } => {
-                matches!(face, Face::Centre | Face::Across | Face::Left | Face::Right) && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
+            Self::Reference { face, end, point: P2(x, y) } => {
+                let named = matches!(face, Face::Centre | Face::Across)
+                    || (end.is_some() && matches!(face, Face::Left | Face::Right | Face::Start | Face::End));
+                named && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
             }
             Self::Drawing { line, parameter, point: P2(x, y) } => {
                 !line.is_nil() && parameter.is_finite() && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD

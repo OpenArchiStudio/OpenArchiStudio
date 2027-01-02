@@ -49,6 +49,27 @@ pub(super) fn plan_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3], rev
         let point = wall.plan_vertex(key)?;
         return agrees(point).then_some(WitnessAttachment::WallVertex { key, point });
     }
+    if matches!(m.elements.get(id), Some(Element::Door(_) | Element::Window(_))) {
+        if w.0.len() != 343 || w.short(198).ok()? != 1 || w.short(204).ok()? != 135 {
+            return None;
+        }
+        // Jamb numbers follow the drawn wall, independent of the leaf's
+        // swing. Require a unique match on the inner or outer face.
+        let start = match w.int(200).ok()? {
+            1 | 2 => true,
+            3 | 4 => false,
+            _ => return None,
+        };
+        let face = if start ^ reversed? { Face::Start } else { Face::End };
+        let (a, b) = m.reference_line(&Reference::line(id, face)).ok()?;
+        let p = P2(origin[0], origin[1]);
+        let (end, point) = match (p.dist(a) < 0.001, p.dist(b) < 0.001) {
+            (true, false) => (End::Start, a),
+            (false, true) => (End::End, b),
+            _ => return None,
+        };
+        return Some(WitnessAttachment::Reference { face, end: Some(end), point });
+    }
     column_point(m, id, w, origin)
 }
 
@@ -256,6 +277,36 @@ fn plan_corners_keep_their_wall_through_split_mirror_and_reopen() {
     assert_eq!(corner(&s.model, 0), (host, tip));
     s.execute("mirror", &json!({"ids":[next],"axis":[[500,-1000],[500,1000]],"copy":false})).unwrap();
     assert_eq!(corner(&s.model, 0), (host, [1000., -800., 0.]));
+}
+
+#[test]
+fn plan_jamb_numbers_use_the_host_direction_and_the_selected_face() {
+    use openarchistudio_core::engine::Session;
+    use serde_json::json;
+    let mut s = Session::new();
+    let wall = s.execute("wall", &json!({"points":[[0,0],[6000,0]],"location":"exterior-finish","height":3000})).unwrap()["ids"][0]
+        .as_u64()
+        .unwrap();
+    let section = |width| json!({"category":"door","name":"Panel","width":width,"height":2100});
+    s.execute("type", &section(1200)).unwrap();
+    let door = s.execute("door", &json!({"wall":wall,"type":"Panel","offset":2000})).unwrap()["id"].as_u64().unwrap();
+    let id = s.model.guid(door);
+    let pick = |code, x, rev| {
+        let mut row = [0; 343];
+        row[198] = 1;
+        row[200] = code;
+        row[204] = 135;
+        plan_point(&s.model, id, Data(&row), [x, 0., 0.], Some(rev))
+    };
+    assert!(pick(1, 1400., true).is_none());
+    assert!(pick(2, 1400., false).is_some());
+    assert!(pick(3, 2600., false).is_some());
+    assert!(pick(4, 1400., true).is_some());
+    let Some(WitnessAttachment::Reference { face, end, point }) = pick(1, 2600., true) else { panic!() };
+    assert_eq!((face, end), (Face::End, Some(End::End)));
+    s.execute("type", &section(1500)).unwrap();
+    let moved = s.model.reference_point(&Reference { point: end, ..Reference::line(id, face) }).unwrap();
+    assert_eq!(moved - point, P2(150., 0.));
 }
 
 #[test]
