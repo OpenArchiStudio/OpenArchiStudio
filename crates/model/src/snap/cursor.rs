@@ -1,6 +1,6 @@
 //! The shapes under a moving pointer. Only the current immutable model
-//! and view can lend them. The choice of targets still runs at every
-//! position, with that frame's exclusions, reach, settings and guides.
+//! and view can lend them. A stationary drag can repeat the last pick
+//! while its exclusions, reach, settings and origin stay the same.
 
 use super::*;
 use crate::component_geometry::Components;
@@ -15,6 +15,19 @@ pub struct Cursor {
     view: Id,
     look: Look,
     nearby: Nearby,
+    last: Option<(Pick, Found)>,
+}
+
+/// One hover or drag. Longer chains and selections still share the shape
+/// cache without copying their points and ids on each frame.
+#[derive(Clone, Copy, PartialEq)]
+struct Pick {
+    p: P2,
+    reach: Reach,
+    from: Option<P2>,
+    square: bool,
+    options: Snaps,
+    avoid: Option<Id>,
 }
 
 impl Cursor {
@@ -36,12 +49,30 @@ impl Cursor {
             self.view = view;
             self.look = Look::visibility(m, view);
             self.nearby = Nearby::default();
+            self.last = None;
         }
-        // A sweep across the entire building must not retain every
-        // evaluated object. Discard old shapes between picks.
-        self.nearby.trim();
-        self.nearby.focus = focus(p, reach, from, square);
-        let found = pick(m, view, p, reach, from, square, o, under, avoid, &self.look, &mut self.nearby);
+        // Underlays and scan data can change independently of the model.
+        let query = (from.len() <= 1 && avoid.len() <= 1 && under.is_empty() && (!o.cloud || m.clouds.is_empty())).then(|| Pick {
+            p,
+            reach,
+            from: from.first().copied(),
+            square,
+            options: *o,
+            avoid: avoid.first().copied(),
+        });
+        let found = if let Some((previous, found)) = self.last
+            && Some(previous) == query
+        {
+            found
+        } else {
+            // A sweep across the entire building must not retain every
+            // evaluated object. Discard old shapes between picks.
+            self.nearby.trim();
+            self.nearby.focus = focus(p, reach, from, square);
+            let found = pick(m, view, p, reach, from, square, o, under, avoid, &self.look, &mut self.nearby);
+            self.last = query.map(|key| (key, found));
+            found
+        };
         #[cfg(any(test, feature = "oracles"))]
         if crate::oracles::held() {
             // The uncached query lends every stroke. Check the actual hit,
@@ -250,6 +281,7 @@ fn cursor_limits_dense_component_projections_at_the_solved_point() {
         let reach = Reach { point: 5., line: 14. };
         let found = cursor.snap_without(&model, view, at, reach, &from, square, &options, &[], avoid);
         assert_eq!(found, super::snap_without(&model, view, at, reach, &from, square, &options, &[], avoid));
+        assert_eq!(cursor.snap_without(&model, view, at, reach, &from, square, &options, &[], avoid), found);
         found
     };
     let empty = BTreeSet::new();
@@ -270,6 +302,16 @@ fn cursor_limits_dense_component_projections_at_the_solved_point() {
         }
     }
     assert_eq!(kept, [ids[4]]);
+    let p = P2(120., 320.);
+    let reach = Reach { point: 5., line: 14. };
+    assert!(cursor.last.is_some());
+    assert_eq!(cursor.snap_without(&model, view, p, reach, &from, false, &Snaps::none(), &[], &empty).kind, Kind::Free);
+    let lines = [(P2(120., 320.), P2(120., 450.))];
+    cursor.snap_without(&model, view, p, reach, &from, false, &options, &lines, &empty);
+    assert!(cursor.last.is_none());
+    assert_eq!(cursor.snap_without(&model, view, p, reach, &from, false, &options, &[], &empty).source, Some(ids[4]));
+    let other = Arc::new(Model::new("Empty"));
+    assert_eq!(cursor.snap_without(&other, view, p, reach, &from, false, &options, &[], &empty).source, None);
 }
 
 #[test]

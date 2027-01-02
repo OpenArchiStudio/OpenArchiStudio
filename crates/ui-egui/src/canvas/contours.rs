@@ -154,6 +154,8 @@ struct Editing {
     from: Pos2,
     /// Where the part goes: the pointer, by as much beside it as the part is beside the place taken.
     to: P2,
+    /// The resolved input for the current preview of this immutable contour.
+    preview: Option<Edit>,
     made: Result<Edited, String>,
 }
 
@@ -550,7 +552,7 @@ impl BimApp {
         self.clear_typed();
         self.status = Status::default();
         let made = Ok(Edited { lines: contour.lines.clone(), value: 0.0 });
-        let edit = Editing { spot, key, contour, tiers, action, all: false, held, from: at, to: spot.part.at(), made };
+        let edit = Editing { spot, key, contour, tiers, action, all: false, held, from: at, to: spot.part.at(), preview: None, made };
         if action.at_once() {
             self.finish_reshape(edit);
             return;
@@ -578,14 +580,31 @@ impl BimApp {
             return;
         }
         self.remember_contour_action(edit.spot, action);
-        edit.made = self.reshape_made(&edit);
+        self.preview_reshape(&mut edit);
         self.canvas.contours.edit = Some(edit);
     }
 
     /// What `edit` makes, with the number typed.
-    fn reshape_made(&self, edit: &Editing) -> Result<Edited, String> {
+    fn contour_change(&self, edit: &Editing) -> Result<Edit, String> {
         let (to, value) = self.contour_aim(edit)?;
-        edit.contour.edited(&Edit { part: edit.spot.part, action: edit.action, to, value, all: edit.all })
+        Ok(Edit { part: edit.spot.part, action: edit.action, to, value, all: edit.all })
+    }
+
+    fn preview_reshape(&self, edit: &mut Editing) {
+        // Movement within a snap can leave the actual target unchanged.
+        // Resolve typed distances, action and corner scope before comparing.
+        match self.contour_change(edit) {
+            Ok(change) => {
+                if edit.preview != Some(change) {
+                    edit.made = edit.contour.edited(&change);
+                    edit.preview = Some(change);
+                }
+            }
+            Err(why) => {
+                edit.preview = None;
+                edit.made = Err(why);
+            }
+        }
     }
 
     /// Where `edit` goes and by how much: a number typed is a radius or a distance, and for a node how far along the way to the
@@ -656,7 +675,7 @@ impl BimApp {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         // A release goes through finish_reshape, which validates the final point itself.
-        edit.made = self.reshape_made(&edit);
+        self.preview_reshape(&mut edit);
         self.canvas.contours.edit = Some(edit);
         true
     }
@@ -709,22 +728,23 @@ impl BimApp {
 
     /// End `edit`: the model changes as it shows. What can't be made says why, and the edit goes on.
     fn finish_reshape(&mut self, mut edit: Editing) {
-        edit.made = self.reshape_made(&edit);
-        let aim = self.contour_aim(&edit).and_then(|aim| edit.made.as_ref().map(|_| aim).map_err(Clone::clone));
-        let (to, value) = match aim {
-            Ok(aim) => aim,
+        let checked = self.contour_change(&edit).and_then(|change| edit.contour.edited(&change).map(|made| (change, made)));
+        let (Edit { to, value, .. }, made) = match checked {
+            Ok(result) => result,
             Err(why) => {
-                self.status = Status { text: why, error: true };
                 if !edit.held && !edit.action.at_once() {
+                    edit.preview = None;
+                    edit.made = Err(why.clone());
                     self.canvas.contours.edit = Some(edit);
                 }
+                self.status = Status { text: why, error: true };
                 return;
             }
         };
         self.canvas.contours.put_away();
         self.clear_typed();
         let still = matches!(edit.action, Action::MoveNode) && to.dist(edit.spot.part.at()) <= TOL;
-        if still || !edit.action.at_once() && edit.made.as_ref().is_ok_and(|made| made.value <= TOL) {
+        if still || !edit.action.at_once() && made.value <= TOL {
             return;
         }
         let mut params = json!({"id": edit.spot.id, "action": edit.action.name(), "to": point(to)});
@@ -1006,7 +1026,7 @@ impl BimApp {
         }
         if every && let Some(mut edit) = self.canvas.contours.edit.take() {
             edit.all = !edit.all;
-            edit.made = self.reshape_made(&edit);
+            self.preview_reshape(&mut edit);
             self.canvas.contours.edit = Some(edit);
         }
         if let Some(action) = pick {
