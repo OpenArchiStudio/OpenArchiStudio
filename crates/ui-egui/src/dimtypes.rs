@@ -389,6 +389,8 @@ fn lettering_fields(
 pub(crate) struct DimensionTextDialog {
     id: Id,
     projected: bool,
+    /// Saved subspan, original distance between surviving points (mm) and the user's choice.
+    recovered: Option<(f64, f64, bool)>,
     movable: bool,
     customised: bool,
     lettering: DimensionType,
@@ -436,8 +438,14 @@ impl DimensionTextDialog {
             _ => (false, false, None),
         };
         let mut typed = typed;
+        let mut recovered = None;
         if let Some(Element::Dimension3D(d)) = m.elements.get(id) {
             typed[4] = d.chain.as_ref().and_then(|c| c.value.clone()).unwrap_or_default();
+            if let Some(chain) = d.chain.as_deref().filter(|c| !c.detached)
+                && let Some(saved) = chain.retained_measure
+            {
+                recovered = Some((saved, openarchistudio_core::dims3d::length(d), chain.full_span));
+            }
         }
         let (mut lettering, style) = match m.elements.get(id) {
             Some(Element::Dimension(d)) => {
@@ -456,6 +464,7 @@ impl DimensionTextDialog {
             segment,
             typed,
             projected,
+            recovered,
             movable,
             offset,
             lettering,
@@ -468,6 +477,9 @@ impl DimensionTextDialog {
     /// The `dimension_text` command for what is typed.
     fn params(&self) -> Value {
         let mut p = json!({"id": self.id});
+        if let Some((_, _, full)) = self.recovered {
+            p["full_span"] = json!(full);
+        }
         if let Some(i) = self.segment {
             p["segment"] = json!(i);
         }
@@ -493,6 +505,14 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 if let Some(i) = d.segment {
                     ui.label(tf("Segment {}", &[&(i + 1).to_string()]));
+                }
+                if let Some((saved, original, full)) = &mut d.recovered {
+                    let mm = |n: f64| ((n * 1000.).round() / 1000.).to_string();
+                    ui.label(tf(
+                        msg!("The imported label reads {} mm. The surviving points were {} mm apart."),
+                        &[&mm(*saved), &mm(*original)],
+                    ));
+                    ui.checkbox(full, t(msg!("Always measure the full span")));
                 }
                 Grid::new("dimension-text-fields").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                     for ((field, label), typed) in FIELDS.iter().zip(d.typed.iter_mut()) {

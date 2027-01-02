@@ -300,7 +300,7 @@ fn number_type(m: &Model, d: &Dimension3D) -> crate::dims::DimensionType {
 }
 
 fn number(m: &Model, d: &Dimension3D, t: &crate::dims::DimensionType) -> String {
-    let readout = d.chain.as_ref().and_then(|c| c.retained_measure).unwrap_or_else(|| length(d));
+    let readout = d.chain.as_ref().and_then(|c| c.saved_span()).unwrap_or_else(|| length(d));
     let format = m.dimension_format(d.view);
     let mut text = format.length(t, readout);
     if let Some(c) = &d.chain {
@@ -380,7 +380,7 @@ fn projected(
     // On a recovered chain the readout stays centred between the
     // surviving references. Archival ticks start at the first witness.
     // Once a host changes the span, resolved() clears the retained value.
-    let retained = d.chain.as_ref().and_then(|c| c.retained_measure);
+    let retained = d.chain.as_ref().and_then(|c| c.saved_span());
     let stop = retained.filter(|n| *n < dist(p, q)).and_then(|n| at(add(a, mul(unit(sub(b, a)), n)))).unwrap_or(sb);
     let witness = plus(sq, v2(sb, stop), 1.);
     // Witness lines, from a gap off what it measures to past its line; across it where the line runs over what it measures.

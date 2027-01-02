@@ -325,11 +325,13 @@ impl Compatibility {
         let mut missing = BTreeMap::new();
         let mut segments = 0;
         let mut detached = 0;
+        let mut retained = 0;
         for (_, e) in m.elements.iter() {
             let Element::Dimension3D(d) = e else { continue };
             let Some(chain) = d.chain.as_deref() else { continue };
             segments += 1;
             detached += usize::from(chain.detached);
+            retained += usize::from(!chain.detached && chain.saved_span().is_some());
             for ((&key, a), source) in chain.witnesses.iter().zip(&chain.anchors).zip(chain.witness_sources) {
                 let link = match a {
                     None => match source {
@@ -365,7 +367,7 @@ impl Compatibility {
         for (kind, _, _) in witnesses.into_values() {
             *links.entry(kind).or_default() += 1;
         }
-        json!({"segments":segments,"detached_segments":detached,"witnesses":links,"missing":missing})
+        json!({"segments":segments,"detached_segments":detached,"retained_segments":retained,"witnesses":links,"missing":missing})
     }
 
     fn report(&self, db: &Records, m: &Model) -> Value {
@@ -1791,7 +1793,7 @@ mod tests {
                 "refs":[{"at":points[0]}, {"at":points[1]}], "at":[0,200,0],
                 "chain":{
                     "source":source, "witnesses":[keys[i],keys[i+1]], "origins":points,
-                    "detached":i < 2, "witness_sources":[evidence[i],evidence[i+1]]
+                    "detached":i < 2, "witness_sources":[evidence[i],evidence[i+1]], "retained_measure":(i == 2).then_some(125.)
                 }
             }))
             .unwrap();
@@ -1800,6 +1802,7 @@ mod tests {
         let report = Compatibility::dimensions(&m);
         assert_eq!(report["segments"], 3);
         assert_eq!(report["detached_segments"], 2);
+        assert_eq!(report["retained_segments"], 1);
         assert_eq!(
             report["witnesses"],
             json!({

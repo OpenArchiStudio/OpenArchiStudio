@@ -247,6 +247,7 @@ impl BimApp {
             (&witnesses["missing_source_element"], msg!("{} dimension points have no source element.")),
             (&witnesses["missing_slab_vertex"], msg!("{} dimension points refer to missing slab vertices.")),
             (&witnesses["unresolved"], msg!("Could not identify the references for {} dimension points.")),
+            (&reply["compatibility"]["dimensions"]["retained_segments"], msg!("Review {} dimension labels from broken chains.")),
         ] {
             if let Some(n) = count.as_u64().filter(|n| *n != 0) {
                 self.status.text.push(' ');

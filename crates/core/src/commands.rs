@@ -2104,11 +2104,13 @@ pub static ALL: &[Command] = &[
     edit(
         "dimension_text",
         ui_msg!("Dimension Text"),
-        "{id, segment?, prefix?, suffix?, above?, below?, replace?, offset?, lettering?} a dimension's text: what goes \
+        "{id, segment?, prefix?, suffix?, above?, below?, replace?, offset?, lettering?, full_span?} a dimension's text: what goes \
          before and after its numbers, over and under them, or in place of them. With `segment` (its numbers counted from 0, \
          west to east or south to north, as `labels` lists them), that one's own, over the dimension's where it says \
          something. An empty text clears it. Move a linear number independently with offset [along, above] in model mm \
          from the midpoint of the segment, or null for automatic placement. Projected chain spans accept offset, lettering and replace. \
+         For a recovered chain with a saved subspan, full_span true measures between the surviving witnesses. Set false to use \
+         the saved subspan while the distance between those witnesses is unchanged. \
          Set lettering for one linear number (font, text_size, text_number, bold, italic, underline, tracking, width_factor, \
          horizontal_text, background, background_number, framed, frame_number). Null restores the type. \
          A replacement can include {value} for the current measurement.",

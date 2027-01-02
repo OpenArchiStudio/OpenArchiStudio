@@ -1974,6 +1974,10 @@ msgstr ""
 msgid "Always Vertical"
 msgstr ""
 
+#: crates/ui-egui/src/dimtypes.rs
+msgid "Always measure the full span"
+msgstr ""
+
 #: crates/ui-egui/src/notes/format.rs
 msgid "Always readable"
 msgstr ""
@@ -24046,6 +24050,10 @@ msgstr ""
 msgid "Revert changes"
 msgstr ""
 
+#: crates/ui-egui/src/opening.rs
+msgid "Review {} dimension labels from broken chains."
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs
 #: crates/ui-egui/src/properties.rs
 #: crates/ui-rune/src/props/table.rs
@@ -29328,6 +29336,10 @@ msgstr ""
 
 #: crates/ui-egui/src/railingtype.rs
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
+msgstr ""
+
+#: crates/ui-egui/src/dimtypes.rs
+msgid "The imported label reads {} mm. The surviving points were {} mm apart."
 msgstr ""
 
 #: crates/ui-egui/src/settings.rs

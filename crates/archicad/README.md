@@ -156,6 +156,12 @@ The import report groups dimension information under `compatibility.dimensions`.
 | `missing_source_element`, `missing_slab_vertex` | Inspect the surviving source references in `missing`. A nearby element or a new vertex at the old coordinates cannot establish identity. |
 | `unresolved` | The available records do not establish a consistent attachment. Inspect the original dimension and its view. |
 
+### Numbers on broken chains
+
+`retained_segments` counts visible spans that use the saved length of a shorter segment after intermediate references were lost. Double-click a number to compare that length with the distance between the surviving points at import. **Always measure the full span** moves the end tick and uses the distance between the surviving points. The option preserves the original length so you can switch back. A change to the distance itself takes precedence over the saved number. Literal replacement text still overrides the number.
+
+The same choice is available through `dimension_text` with `full_span` set to `true` or `false`. Inspect `length`, `original_label_mm` and `original_label_active` on the element. This choice cannot recover a missing point or reveal a detached span.
+
 ## Wall quantities
 
 The normalised wall record contains a pair of unsigned words at byte offsets 100 and 104. Their use as a relative order for corner measurements is inferred from the source solids and schedules. The pair is not an identifier.

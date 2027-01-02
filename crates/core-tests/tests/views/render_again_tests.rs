@@ -67,6 +67,45 @@ fn plan_keeps_an_unreferenced_opening_mark_but_redraws_a_tag_or_moved_opening() 
 }
 
 #[test]
+fn a_recovered_number_can_measure_the_surviving_span_without_losing_the_saved_subspan() {
+    use openarchistudio_core::commands::element_json;
+    use openarchistudio_core::model::{DimKind, Element, Model};
+    let mut s = Session::new();
+    let level = s.model.levels()[0].0;
+    let fresh = || s.model.elements.fresh();
+    let d = serde_json::from_value(json!({
+        "view":s.model.guid(level), "type":s.model.dimension_type_for_new(DimKind::Aligned),
+        "refs":[{"at":[0,0,0]},{"at":[2400,0,0]}], "at":[0,600,0],
+        "chain":{"source":fresh(),"witnesses":[fresh(), fresh()],"origins":[[0,0,0],[2400,0,0]],"retained_measure":900.}
+    }))
+    .unwrap();
+    let id = s.model_mut().insert(Element::Dimension3D(d));
+    let label = |m: &Model| {
+        let view = View { width: 640, height: 480, scale: 0.1, cx: 1200., cy: 300., angle: 0. };
+        let drawing = draw_near(m, level, view);
+        drawing.dimension_labels.iter().find(|l| l.owner == id).unwrap().text.clone()
+    };
+    let original = label(&s.model);
+    assert_eq!(element_json(&s.model, id)["original_label_active"], true);
+    let full = json!({"id":id, "full_span":true});
+    s.execute("dimension_text", &full).unwrap();
+    let measured = label(&s.model);
+    assert_ne!(original, measured);
+    let (saved, warnings) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(label(&saved), measured);
+    let fields = element_json(&saved, id);
+    assert_eq!(fields["original_label_active"], false);
+    assert_eq!(fields["original_label_mm"], 900.);
+    assert_eq!(fields["length"], 2400.);
+    s.execute("undo", &json!({})).unwrap();
+    assert_eq!(label(&s.model), original);
+    s.execute("dimension_text", &full).unwrap();
+    s.execute("dimension_text", &json!({"id":id, "full_span":false})).unwrap();
+    assert_eq!(label(&s.model), original);
+}
+
+#[test]
 fn plan_again_after_a_free_instance_move_keeps_cuts_and_updates_dimension_witnesses() {
     use openarchistudio_core::model::Element;
     let mut s = Session::new();

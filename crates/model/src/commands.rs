@@ -879,9 +879,14 @@ pub(crate) fn element_fields_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, 
         Element::Dimension3D(d) => {
             let measured = crate::dims3d::live_length(m, d);
             extra.insert("length".into(), json!(hundredth(measured)));
-            if let Some(original) = d.chain.as_ref().and_then(|c| c.retained_measure) {
+            if let Some(chain) = &d.chain
+                && let Some(original) = chain.retained_measure
+            {
                 extra.insert("original_label_mm".into(), json!(hundredth(original)));
-                extra.insert("original_label_active".into(), json!((measured - crate::dims3d::length(d)).abs() <= 0.001));
+                extra.insert(
+                    "original_label_active".into(),
+                    json!(chain.saved_span().is_some() && (measured - crate::dims3d::length(d)).abs() <= 0.001),
+                );
             }
         }
         Element::Circuit(c) => {

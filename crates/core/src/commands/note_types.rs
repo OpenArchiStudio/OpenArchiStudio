@@ -223,7 +223,7 @@ pub(super) fn dimension_constraint(s: &mut Session, p: &Value) -> R {
 pub(super) fn dimension_text(s: &mut Session, p: &Value) -> R {
     use crate::model::SegmentText;
     let c = "dimension_text";
-    only(c, p, &["id", "segment", "prefix", "suffix", "above", "below", "replace", "offset", "lettering"])?;
+    only(c, p, &["id", "segment", "prefix", "suffix", "above", "below", "replace", "offset", "lettering", "full_span"])?;
     let id = element_id(c, &s.model, p.get("id").unwrap_or(&Value::Null))?;
     let offset = match p.get("offset") {
         None => None,
@@ -252,12 +252,18 @@ pub(super) fn dimension_text(s: &mut Session, p: &Value) -> R {
     };
     let segment = num(c, p, "segment")?;
     if let Some(Element::Dimension3D(d)) = s.model.elements.get(id) {
-        only(c, p, &["id", "segment", "replace", "offset", "lettering"])?;
+        only(c, p, &["id", "segment", "replace", "offset", "lettering", "full_span"])?;
         if segment.is_some_and(|i| i != 0.) {
             return Err(bad(c, "a projected dimension has one segment"));
         }
         let mut d = d.clone();
         let chain = d.chain.as_mut().ok_or_else(|| bad(c, "expected a projected dimension chain"))?;
+        if p.get("full_span").is_some() {
+            if chain.retained_measure.is_none() || chain.detached {
+                return Err(bad(c, "full_span requires a visible chain with a saved subspan"));
+            }
+            chain.full_span = optional_flag(c, p, "full_span")?.ok_or_else(|| bad(c, "full_span needs a boolean"))?;
+        }
         if let Some(value) = string(c, p, "replace")? {
             chain.value = (!value.is_empty()).then_some(value);
         }
@@ -265,9 +271,15 @@ pub(super) fn dimension_text(s: &mut Session, p: &Value) -> R {
             chain.label = at;
         }
         lettering(&d.type_name, &mut chain.lettering)?;
-        let result = json!({"id":id, "offset":chain.label, "replace":chain.value, "lettering":chain.lettering});
+        let mut result = json!({"id":id, "offset":chain.label, "replace":chain.value, "lettering":chain.lettering});
+        if chain.retained_measure.is_some() {
+            result["full_span"] = json!(chain.full_span);
+        }
         s.model_mut().elements.insert(id, Element::Dimension3D(d));
         return Ok(result);
+    }
+    if p.get("full_span").is_some() {
+        return Err(bad(c, "full_span requires a projected dimension chain"));
     }
     let Some(Element::Dimension(d)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a dimension", s.model.elements.get(id).map_or("nothing", |e| e.category()))));

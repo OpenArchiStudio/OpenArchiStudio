@@ -2069,6 +2069,7 @@ impl Project<'_> {
                             detached,
                             value: number.value,
                             retained_measure,
+                            full_span: false,
                             label: number.label,
                             lettering: None,
                         })),

@@ -1654,11 +1654,21 @@ pub struct DimensionChain3D {
     /// A change to the measured span makes the live length take precedence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retained_measure: Option<f64>,
+    /// Measure across the remaining witnesses without deleting the original subspan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full_span: bool,
     /// Manual label centre relative to the midpoint along / above the line, mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lettering: Option<Box<crate::dims::NumberStyle>>,
+}
+
+impl DimensionChain3D {
+    /// The saved subspan drives the number and its end tick together.
+    pub fn saved_span(&self) -> Option<f64> {
+        self.retained_measure.filter(|_| !self.full_span)
+    }
 }
 
 /// The class and original ID recorded by a projection whose model link no longer exists.
@@ -15057,6 +15067,7 @@ impl Model {
                         style.check(&who)?;
                     }
                     if c.retained_measure.is_some_and(|n| !n.is_finite() || n <= 0. || n > MAX_COORD)
+                        || c.full_span && c.retained_measure.is_none()
                         || c.label.is_some_and(|p| p.iter().any(|x| !x.is_finite() || x.abs() > MAX_COORD))
                         || c.value.as_ref().is_some_and(|s| s.chars().count() > crate::dims::MAX_DIM_TEXT)
                     {

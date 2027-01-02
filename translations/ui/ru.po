@@ -2205,6 +2205,10 @@ msgstr "Всегда"
 msgid "Always Vertical"
 msgstr "Всегда вертикально"
 
+#: crates/ui-egui/src/dimtypes.rs
+msgid "Always measure the full span"
+msgstr "Всегда измерять расстояние между сохранившимися точками"
+
 #: crates/ui-egui/src/notes/format.rs
 msgid "Always readable"
 msgstr "Всегда читаемый"
@@ -23501,6 +23505,10 @@ msgstr "Обратить сторону"
 msgid "Revert changes"
 msgstr "Отменить изменения"
 
+#: crates/ui-egui/src/opening.rs
+msgid "Review {} dimension labels from broken chains."
+msgstr "Проверьте подписи в разорванных размерных цепочках ({})."
+
 #: crates/ui-egui/src/parameters.rs
 #: crates/ui-egui/src/properties.rs
 #: crates/ui-rune/src/props/table.rs
@@ -28571,6 +28579,10 @@ msgstr "Группы ниже станут папками. Их можно пе�
 #: crates/ui-egui/src/railingtype.rs
 msgid "The height is measured from the stair nosing or the floor. A side offset moves it to the left (plus) or right (minus) of the railing line."
 msgstr "Высота отсчитывается от кромки ступени или от пола. Положительное боковое смещение сдвигает элемент влево от линии ограждения, отрицательное — вправо."
+
+#: crates/ui-egui/src/dimtypes.rs
+msgid "The imported label reads {} mm. The surviving points were {} mm apart."
+msgstr "Исходная подпись — {} мм. При импорте между сохранившимися точками было {} мм."
 
 #: crates/ui-egui/src/settings.rs
 msgid "The interface's lettering, made darker or lighter where it would not read at 4.5:1 on the panels"

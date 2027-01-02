@@ -324,6 +324,7 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
         && (dist(live.refs[0].at, live.refs[1].at) - length(d)).abs() > 0.001
     {
         c.retained_measure = None;
+        c.full_span = false;
     }
     live
 }
