@@ -6587,7 +6587,9 @@ impl BimApp {
                         if ui.selectable_label(op == f.op, t(label)).clicked() && op != f.op {
                             f.op = op;
                             let fits = match kind {
-                                schedule::Kind::Text => f.value.is_string(),
+                                schedule::Kind::Text => {
+                                    f.value.is_string() || f.value.is_array() && matches!(op, Op::Equals | Op::Contains)
+                                }
                                 schedule::Kind::YesNo => f.value.is_boolean(),
                                 _ => f.value.is_number(),
                             };
@@ -6605,7 +6607,7 @@ impl BimApp {
                     (Op::HasValue | Op::HasNoValue, _) => {
                         ui.label("");
                     }
-                    (Op::Equals, schedule::Kind::Text) => {
+                    (Op::Equals | Op::Contains, schedule::Kind::Text) => {
                         // Alternatives refer to one field and stay within
                         // one filter. Separate inputs preserve punctuation.
                         let choices = match &mut f.value {
@@ -6632,7 +6634,10 @@ impl BimApp {
                                     if n > 1 && ui.small_button("−").on_hover_text(t("Remove")).clicked() {
                                         remove = Some(j);
                                     }
-                                    if j + 1 == n && n < schedule::MAX_FIELDS && ui.small_button("+ ∨").on_hover_text(t("Add")).clicked()
+                                    if j + 1 == n
+                                        && n < schedule::MAX_FIELDS
+                                        && (f.op == Op::Equals || value.as_str().is_some_and(|s| !s.is_empty()))
+                                        && ui.small_button("+ ∨").on_hover_text(t("Add")).clicked()
                                     {
                                         add = true;
                                     }
@@ -6648,9 +6653,17 @@ impl BimApp {
                             }
                             edited = true;
                         } else if add {
+                            // Edits apply immediately. Duplicating the last
+                            // substring keeps exactly the current selection
+                            // until the new alternative is edited.
+                            let next = if f.op == Op::Contains {
+                                f.value.as_array().and_then(|v| v.last()).unwrap_or(&f.value).clone()
+                            } else {
+                                json!("")
+                            };
                             match &mut f.value {
-                                Value::Array(values) => values.push(json!("")),
-                                value => *value = Value::Array(vec![value.take(), json!("")]),
+                                Value::Array(values) => values.push(next),
+                                value => *value = Value::Array(vec![value.take(), next]),
                             }
                             edited = true;
                         }

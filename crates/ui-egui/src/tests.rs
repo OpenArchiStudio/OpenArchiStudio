@@ -6940,6 +6940,14 @@ fn filters_are_made_in_their_dialog_and_applied_by_a_view() {
     type_role(&mut h, Role::TextInput, "Filter by:", "Generic - 200mm");
     let f = h.state().session.model.view_filters["Filter 1"].clone();
     assert_eq!((f.rules[0].field.as_str(), f.rules[0].value.clone()), ("Type", json!("Generic - 200mm")));
+    pick(&mut h, Role::ComboBox, "Comparison");
+    press(&mut h, "contains");
+    press(&mut h, "+ ∨");
+    let terms = json!(["Generic - 200mm", "Generic - 200mm"]);
+    assert_eq!(h.state().session.model.view_filters["Filter 1"].rules[0].value, terms);
+    pick(&mut h, Role::ComboBox, "Comparison");
+    press(&mut h, "equals");
+    assert_eq!(h.state().session.model.view_filters["Filter 1"].rules[0].value, terms);
     // Another category beside walls, and walls again.
     pick(&mut h, Role::CheckBox, "Columns");
     assert_eq!(h.state().session.model.view_filters["Filter 1"].categories, ["column", "wall"]);
