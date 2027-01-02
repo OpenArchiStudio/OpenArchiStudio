@@ -1036,7 +1036,8 @@ fn embedded_gsm_keeps_the_two_library_globals_out_of_the_instance_and_the_varian
     object.check(&|_| true).unwrap();
     assert_eq!(object.view_bindings.len(), 2, "{row}");
     for plan in [false, true] {
-        let (key, binding) = object.view_bindings.iter().find(|(_, b)| b.plan == plan).unwrap();
+        let mut fields = object.view_bindings.iter().map(|(key, value)| (key, value.library().expect("library display field")));
+        let (key, binding) = fields.find(|(_, b)| b.plan == plan).unwrap();
         assert_eq!(binding.library, id(3));
         assert_eq!(binding.field, "draw");
         assert!(!instances[&42].contains_key(key));
