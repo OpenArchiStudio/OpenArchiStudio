@@ -269,6 +269,8 @@ pub struct NumberSpace {
     fixed: bool,
     span: f64,
     width: f64,
+    height: f64,
+    usual: f64,
     gap: f64,
     reverse: f64,
 }
@@ -278,19 +280,23 @@ impl NumberSpace {
         let ty = t.lettering();
         let layout = crate::text::layout(&ty, text, &crate::text::styles(&ty, text, false, &[]));
         let (cos, sin) = if t.horizontal_text { direction } else { (1., 0.) };
-        let width = cos.abs() * layout.width + sin.abs() * t.text_size;
-        let height = cos.abs() * t.text_size + sin.abs() * layout.width;
+        let rows = layout.lines.first().zip(layout.lines.last()).map_or(0., |(a, b)| b.baseline - a.baseline);
+        let text_height = t.text_size + rows;
+        let width = cos.abs() * layout.width + sin.abs() * text_height;
+        let height = cos.abs() * text_height + sin.abs() * layout.width;
         let gap = if t.text_fit == TextFit::Centred && t.overlap_markers || t.text_only { 0. } else { t.tick_size * 0.4 };
         let above = t.label_height();
         Self {
             adjacent: [None, None],
             offset: manual.unwrap_or([0., above]),
             fit: t.text_fit,
-            below: t.allow_below,
-            shift: t.shift_neighbours,
-            fixed: manual.is_some(),
+            below: t.allow_below && t.text_fit != TextFit::Classic,
+            shift: t.text_fit == TextFit::Classic || t.shift_neighbours,
+            fixed: manual.is_some() || t.text_fit == TextFit::None,
             span,
             width,
+            height,
+            usual: above,
             gap,
             reverse: if above == 0. { -height - t.text_offset } else { -above },
         }
@@ -301,55 +307,146 @@ impl NumberSpace {
     }
 
     pub fn arrange(numbers: &mut [Self]) {
-        for i in 0..numbers.len() {
+        if numbers.iter().all(|n| n.fixed) || numbers.iter().all(|n| !n.fixed && n.fits()) {
+            return;
+        }
+        // A projected view can interleave unrelated chains. Walk by
+        // witness, so neither the element IDs nor worker order set priority.
+        let mut visited = vec![false; numbers.len()];
+        let mut placed: Vec<_> = numbers.iter().map(|n| n.fixed).collect();
+        let mut chain = Vec::new();
+        // Start at free ends first. A closed chain has no such end.
+        let starts: Vec<_> = (0..numbers.len()).filter(|&i| numbers[i].adjacent[0].is_none()).collect();
+        for start in starts.into_iter().chain(0..numbers.len()) {
+            if visited[start] {
+                continue;
+            }
+            chain.clear();
+            let mut cursor = Some(start);
+            let mut x = 0.;
+            while let Some(i) = cursor {
+                if visited[i] {
+                    break;
+                }
+                visited[i] = true;
+                let n = &numbers[i];
+                chain.push((i, x + n.span * 0.5));
+                x += n.span;
+                cursor = n.adjacent[1];
+            }
+            Self::sideways(numbers, &chain);
+            Self::separate_rows(numbers, &mut chain, &mut placed);
+        }
+    }
+
+    fn sideways(numbers: &mut [Self], chain: &[(usize, f64)]) {
+        for &(i, _) in chain {
             let current = &numbers[i];
-            if current.fixed || current.fit == TextFit::None || current.fits() {
+            if current.fixed || current.fits() {
                 continue;
             }
             let [left, right] = current.adjacent;
             let outside = (current.span + current.width) * 0.5 + current.gap;
             let reverse = current.reverse;
+            let raised = current.usual + (current.height * 1.2).copysign(current.usual);
             if current.fit == TextFit::Centred {
-                if current.below {
-                    numbers[i].offset[1] = reverse;
+                if current.gap > 0. {
+                    numbers[i].offset[1] = if current.below { reverse } else { raised };
                 }
                 continue;
             }
             // A free end needs no second row. Prefer the larger gap beside
             // an adjacent number over putting two short labels in one gap.
-            if left.is_none() || right.is_none() {
+            let (Some(a), Some(b)) = (left, right) else {
                 numbers[i].offset[0] = if left.is_none() && right.is_some() { -outside } else { outside };
                 continue;
-            }
-            if current.fit == TextFit::Flexible {
-                let mut best = None;
-                let mut room = f64::NEG_INFINITY;
-                for (other, side) in [(left, -1.), (right, 1.)] {
-                    let Some(j) = other else { continue };
-                    let next = &numbers[j];
-                    if !next.fixed && !next.fits() {
-                        continue;
-                    }
-                    let free = (next.span - next.width) * 0.5;
-                    let available = free + side * next.offset[0];
-                    let needed = current.width + current.gap + next.gap;
-                    let shift = (needed - available).max(0.);
-                    if shift > 0. && (!current.shift || next.fixed || shift > free - side * next.offset[0] - next.gap) {
-                        continue;
-                    }
-                    if available > room {
-                        best = Some((j, side, shift));
-                        room = available;
-                    }
-                }
-                if let Some((j, side, shift)) = best {
-                    numbers[j].offset[0] += side * shift;
-                    numbers[i].offset[0] = side * outside;
+            };
+            let mut best = None;
+            let mut room = f64::NEG_INFINITY;
+            for (j, side) in [(a, -1.), (b, 1.)] {
+                let next = &numbers[j];
+                if !next.fixed && !next.fits() {
                     continue;
                 }
+                let free = (next.span - next.width) * 0.5;
+                let available = free + side * next.offset[0];
+                let needed = current.width + current.gap + next.gap;
+                let shift = (needed - available).max(0.);
+                if shift > 0. && (!current.shift || next.fixed || shift > free - side * next.offset[0] - next.gap) {
+                    continue;
+                }
+                if available > room {
+                    best = Some((j, side, shift));
+                    room = available;
+                }
             }
-            if current.fit == TextFit::Classic || current.below {
-                numbers[i].offset = [outside, reverse];
+            if let Some((j, side, shift)) = best {
+                numbers[j].offset[0] += side * shift;
+                numbers[i].offset[0] = side * outside;
+                continue;
+            }
+            numbers[i].offset = if current.below { [outside, reverse] } else { [0., raised] };
+        }
+    }
+
+    // Two short intervals can borrow the same space or meet a manually
+    // moved label several spans away. Reserve manual labels first, then
+    // numbers which fit, then displaced ones. Only compare nearby ink.
+    fn separate_rows(numbers: &mut [Self], chain: &mut [(usize, f64)], placed: &mut [bool]) {
+        if chain.len() < 2 {
+            return;
+        }
+        let mut widest: f64 = 0.;
+        for (i, x) in chain.iter_mut() {
+            let n = &numbers[*i];
+            *x += n.offset[0];
+            widest = widest.max(n.width);
+        }
+        chain.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut blocked = Vec::new();
+        for fits in [true, false] {
+            for &(i, x) in chain.iter() {
+                let n = &numbers[i];
+                if placed[i] || n.fits() != fits {
+                    continue;
+                }
+                let reach = (widest + n.width) * 0.5;
+                let sign = 1_f64.copysign(n.usual);
+                let first = chain.partition_point(|&(_, u)| u < x - reach);
+                blocked.clear();
+                for &(j, u) in &chain[first..] {
+                    if u > x + reach {
+                        break;
+                    }
+                    let other = &numbers[j];
+                    if placed[j] && (u - x).abs() < (n.width + other.width) * 0.5 {
+                        let pad = (n.height + other.height) * 0.5 + n.height.min(other.height) * 0.1;
+                        let y = sign * other.offset[1];
+                        blocked.push((y - pad, y + pad));
+                    }
+                }
+                placed[i] = true;
+                let clear = |y: f64| !blocked.iter().any(|&(a, b)| a < sign * y && sign * y < b);
+                if clear(n.offset[1]) {
+                    continue;
+                }
+                if n.below && clear(n.reverse) {
+                    numbers[i].offset[1] = n.reverse;
+                    continue;
+                }
+                // Find the nearest clear row on the normal side, without
+                // jumping past unrelated notes placed far from the line.
+                blocked.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                let mut y = n.usual.abs();
+                if !fits {
+                    y += n.height * 1.2;
+                }
+                for &(lo, hi) in &blocked {
+                    if lo < y {
+                        y = y.max(hi);
+                    }
+                }
+                numbers[i].offset[1] = sign * y;
             }
         }
     }
@@ -855,6 +952,41 @@ pub fn arc_point(m: &Model, arc: &Reference, id: impl Key, p: P2, near: f64) -> 
     let (r, d) = m.endpoint_at(id, p)?;
     let q = m.reference_point(&r).ok()?;
     (d <= near && (q.dist(c) - radius).abs() <= crate::model::TOL).then_some(r)
+}
+
+#[test]
+fn crowded_dimension_text_keeps_manual_positions_and_the_requested_side() {
+    let chain = |text_fit, allow_below| {
+        let t = DimensionType { text_fit, allow_below, ..DimensionType::default() };
+        let mut labels: Vec<_> = (0usize..5)
+            .map(|i| {
+                let manual = (i == 4).then_some([-1., t.label_height()]);
+                let mut n = NumberSpace::new(&t, "120", 0.5, (1., 0.), manual);
+                n.adjacent = [i.checked_sub(1), (i < 4).then_some(i + 1)];
+                n
+            })
+            .collect();
+        NumberSpace::arrange(&mut labels);
+        assert_eq!(labels[4].offset, [-1., t.label_height()]);
+        labels
+    };
+    for (fit, below) in [(TextFit::Centred, false), (TextFit::Flexible, false), (TextFit::Classic, true)] {
+        let labels = chain(fit, below);
+        for (i, n) in labels.iter().enumerate() {
+            assert!(n.offset[1] > 0.);
+            if !n.fixed && fit == TextFit::Centred {
+                assert_eq!(n.offset[0], 0.);
+            }
+            for (j, other) in labels[..i].iter().enumerate() {
+                let dx = (i - j) as f64 * 0.5 + n.offset[0] - other.offset[0];
+                assert!(dx.abs() >= n.width || (n.offset[1] - other.offset[1]).abs() >= n.height);
+            }
+        }
+    }
+    let centred = chain(TextFit::Centred, true);
+    assert!(centred.iter().any(|n| n.offset[1] < 0.));
+    let off = chain(TextFit::None, true);
+    assert!(off[..4].iter().all(|n| n.offset == [0., n.usual]));
 }
 
 #[cfg(test)]
