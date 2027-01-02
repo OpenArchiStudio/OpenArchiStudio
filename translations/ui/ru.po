@@ -78,6 +78,18 @@ msgstr "Проём"
 msgid "Inner Sill"
 msgstr "Подоконник"
 
+#: crates/ui-egui/src/properties.rs
+msgid "Not used: “{}” makes the sill"
+msgstr "Подоконная доска заменена подоконником из обрамления «{}»"
+
+#: crates/ui-egui/src/surround_ui.rs
+msgid "Subframe Behind the Frame"
+msgstr "Монтажный подрамник"
+
+#: crates/ui-egui/src/surround_ui.rs
+msgid "The opening surround “{}” makes the sill here, so the window's own sill board isn't used."
+msgstr "С этой стороны подоконник задан обрамлением проёма «{}». Подоконная доска окна здесь не используется."
+
 #: crates/ui-egui/src/surround_ui.rs
 msgid "Into Each Jamb"
 msgstr "Заход в каждый откос"
