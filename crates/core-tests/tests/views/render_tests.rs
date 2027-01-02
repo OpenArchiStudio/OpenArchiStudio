@@ -989,7 +989,7 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     };
     let faces = viewed.iter().find_map(riser_skin).expect("schematic stair risers");
     assert_eq!(faces.len(), steps as usize * 2);
-    for (i, face) in faces.chunks_exact(2).enumerate() {
+    for (i, face) in faces.as_chunks::<2>().0.iter().enumerate() {
         let z = base + i as f64 * rise;
         let [a, b, c] = face[0];
         assert_eq!(face[1], [a, c, [a[0], a[1], c[2]]]);
