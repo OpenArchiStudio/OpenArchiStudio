@@ -66,7 +66,7 @@ fn hinted_row(ui: &mut Ui, label: &str, current: &str, options: &[String], hint:
         let name = name.on_hover_text(h);
         // As `properties::combo`, the drop-down saying it too.
         let mut picked = None;
-        let c = egui::ComboBox::from_id_salt((0, label)).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+        let c = crate::dropdown::field(ui, (0, label)).selected_text(current).show_ui(ui, |ui| {
             for o in options {
                 if ui.selectable_label(o == current, o).clicked() && o != current {
                     picked = Some(o.clone());
@@ -652,7 +652,7 @@ impl BimApp {
         let now = l.parts.iter().find(|p| p.address == at).and_then(|p| l.shapes.get(p.shape as usize)).map(|s| s.type_name.clone());
         let none = t("None");
         let mut pick: Option<Option<String>> = None;
-        egui::ComboBox::from_id_salt("curtain-part-type").selected_text(now.clone().unwrap_or_else(|| none.to_string())).show_ui(
+        crate::dropdown::sized(ui, "curtain-part-type", 180.0).selected_text(now.clone().unwrap_or_else(|| none.to_string())).show_ui(
             ui,
             |ui| {
                 if ui.selectable_label(now.is_none(), none).clicked() {

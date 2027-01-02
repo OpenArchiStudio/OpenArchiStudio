@@ -1563,7 +1563,7 @@ fn opening_controls(ui: &mut Ui, m: &Model, f: &ObjectDefinition, d: &mut Dialog
         if ui.add_enabled(index + 1 < pages.len(), egui::Button::new(">")).clicked() {
             d.page = pages[index + 1];
         }
-        ComboBox::from_id_salt("opening-pages").width(303.).selected_text(t(d.page)).show_ui(ui, |ui| {
+        crate::dropdown::sized(ui, "opening-pages", 303.).selected_text(t(d.page)).show_ui(ui, |ui| {
             for &page in &pages {
                 ui.selectable_value(&mut d.page, page, t(page));
             }

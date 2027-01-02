@@ -2044,7 +2044,7 @@ impl BimApp {
                                 ProfileSource::Sketch => t("<By Sketch>"),
                             };
                             ui.add_enabled_ui(false, |ui| {
-                                ComboBox::from_id_salt("sweep-profile").selected_text(shown).width(110.0).show_ui(ui, |_| {});
+                                crate::dropdown::sized(ui, "sweep-profile", 110.0).selected_text(shown).show_ui(ui, |_| {});
                             });
                         });
                     })
@@ -2296,7 +2296,7 @@ impl BimApp {
         document::group(ui, msg!("Materials and Finishes"), |ui| {
             let l = ui.label(t("Material"));
             let shown = if s.material.is_empty() { t("(none)").to_string() } else { s.material.clone() };
-            let c = ComboBox::from_id_salt("sketch-material").selected_text(shown).width(120.0).truncate().show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, "sketch-material", 120.0).selected_text(shown).show_ui(ui, |ui| {
                 for m in &materials {
                     if ui.selectable_label(*m == s.material, if m.is_empty() { t("(none)") } else { m }).clicked() {
                         s.material.clone_from(m);

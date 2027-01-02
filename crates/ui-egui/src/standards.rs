@@ -2,7 +2,7 @@
 //! edited whole: its name, region, references, pens, sheets, object styles, dimension style and the level heads and spot
 //! elevations it owns. Duplicate starts a copy from the project's current settings, so the drawing doesn't change.
 
-use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Key, Layout, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, Context, DragValue, Grid, Id as UiId, Key, Layout, RichText, ScrollArea, TextEdit, Ui};
 use openarchistudio_core::dims::{Background, DimString, DimensionType, Read, Witness};
 use openarchistudio_core::elevation_types::{LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use openarchistudio_core::model::Model;
@@ -815,9 +815,7 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Standard Preset:")).strong());
-                    let selector = ComboBox::from_id_salt("standards-selector")
-                        .selected_text(shown.name.clone())
-                        .width(320.0)
+                    let selector = crate::dropdown::sized(ui, "standards-selector", 320.0).selected_text(shown.name.clone())
                         .show_ui(ui, |ui| {
                             for std in TechnicalStandard::ALL {
                                 if ui.selectable_label(d.selected == std && d.selected_custom.is_none(), std.label()).clicked() {

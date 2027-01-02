@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Color32, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use openarchistudio_core::codes::checks::{AreaMeasure, RoomAreaStatus, UnitBoundary};
 use openarchistudio_core::codes::{self, BuildingCode, Codes, Discipline, Layer, ORDER};
 use openarchistudio_core::model::{Element, Model, RoomArea};
@@ -943,10 +943,9 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
             ui.label(RichText::new(t("none for this code")).color(pal().muted).small());
         }
         if !open.is_empty() {
-            let c = ComboBox::from_id_salt(("building-code-amend", disc.key()))
-                .selected_text(t("Choose Amendments…"))
-                .width(220.0)
-                .show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, ("building-code-amend", disc.key()), 220.0).selected_text(t("Choose Amendments…")).show_ui(
+                ui,
+                |ui| {
                     for c in &open {
                         let mut on = list.contains(&c.code);
                         let label = if c.edition.is_empty() { c.title() } else { format!("{} · {}", c.title(), c.edition) };
@@ -968,7 +967,8 @@ fn amendments(ui: &mut Ui, m: &Model, d: &mut CodesDialog, tab: &mut Tab, all: &
                             }
                         }
                     }
-                });
+                },
+            );
             c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Choose Amendments")));
         }
         let l = ui.label(t("New amendment:"));
@@ -1009,7 +1009,7 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("Code:")).strong());
         let now = if custom { tf("Custom (based on {})", &[t(&base.name)]) } else { base.title() };
-        let c = ComboBox::from_id_salt(("building-code-selector", disc.key())).selected_text(now).width(340.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, ("building-code-selector", disc.key()), 340.0).selected_text(now).show_ui(ui, |ui| {
             for (c, _) in all.iter().filter(|(c, _)| c.amends.is_empty()) {
                 let label = if c.edition.is_empty() { c.title() } else { format!("{} · {}", c.title(), c.edition) };
                 if ui.selectable_label(!custom && tab.code == c.code, label).clicked() {
@@ -1383,7 +1383,7 @@ fn overview_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Actio
         let region = d.region();
         let shown =
             region.and_then(|i| codes::presets().get(i)).map_or_else(|| t("Pick a region…").to_string(), |p| t(&p.name).to_string());
-        let c = ComboBox::from_id_salt("building-code-preset").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "building-code-preset", 260.0).selected_text(shown).show_ui(ui, |ui| {
             for (i, p) in codes::presets().iter().enumerate() {
                 if ui.selectable_label(region == Some(i), t(&p.name)).on_hover_text(t(&p.note)).clicked() {
                     actions.preset = Some(i);

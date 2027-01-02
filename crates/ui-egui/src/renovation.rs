@@ -345,7 +345,7 @@ impl Editor {
                 let w = ui.available_width() * 0.56;
                 ui.add_sized([w, 23.], egui::Label::new(t(label)).halign(egui::Align::Min).truncate());
                 let mut how = f.of(s);
-                egui::ComboBox::from_id_salt(("action", i)).selected_text(action(how)).width(ui.available_width() - 2.).show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, ("action", i), ui.available_width() - 2.).selected_text(action(how)).show_ui(ui, |ui| {
                     for value in [Presentation::ByCategory, Presentation::NotDisplayed, Presentation::Overridden] {
                         ui.selectable_value(&mut how, value, action(value));
                     }

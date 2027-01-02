@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use egui::{
-    Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText,
-    ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Button, Checkbox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, ScrollArea,
+    Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_core::dims::{self, Signs};
 use openarchistudio_core::element_json_with;
@@ -1355,7 +1355,7 @@ fn parse(kind: Kind, s: &str, units: Units) -> Result<Value, String> {
 /// A drop-down of `options`, named by `label`; the one picked, if it changed.
 pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, options: &[String]) -> Option<String> {
     let mut picked = None;
-    let c = ComboBox::from_id_salt(salt).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+    let c = crate::dropdown::field(ui, salt).selected_text(current).show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(o == current, o).clicked() && o != current {
                 picked = Some(o.clone());
@@ -1417,7 +1417,7 @@ fn choice_combo(
     let same = |v: &Value| v == current || v.as_f64().is_some_and(|x| current.as_f64() == Some(x));
     let shown = if current.is_null() { String::new() } else { word(current) };
     let mut picked = None;
-    let c = ComboBox::from_id_salt(salt).selected_text(shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+    let c = crate::dropdown::field(ui, salt).selected_text(shown).show_ui(ui, |ui| {
         for v in input.choices.iter().filter(|v| range.allows(v)) {
             if ui.selectable_label(same(v), word(v)).clicked() && !same(v) {
                 picked = Some(v.clone());
@@ -1432,7 +1432,7 @@ fn choice_combo(
 /// aren't a style (Invisible) have none.
 fn style_combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, options: &[String], model: &Model) -> Option<String> {
     let mut picked = None;
-    let c = ComboBox::from_id_salt(salt).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+    let c = crate::dropdown::field(ui, salt).selected_text(current).show_ui(ui, |ui| {
         for o in options {
             if crate::linestyles::style_row(ui, model, model.line_styles.get(o), o == current, o) && o != current {
                 picked = Some(o.clone());
@@ -2953,10 +2953,8 @@ impl BimApp {
                     let mut pick = None;
                     // In a horizontal layout Extend would push the dock into the drawing
                     // for a long localized category/count, invalidating the entire plan.
-                    ComboBox::from_id_salt("properties-filter")
+                    crate::dropdown::field(ui, "properties-filter")
                         .selected_text(&filter)
-                        .width(ui.available_width())
-                        .truncate()
                         .show_ui(ui, |ui| {
                             if ui.selectable_label(self.palette_filter.is_none(), &all).clicked() {
                                 pick = Some(None);
@@ -3973,21 +3971,18 @@ impl BimApp {
                             } else {
                                 level_name(val)
                             };
-                            let list = ComboBox::from_id_salt((id, key)).selected_text(now).width(ui.available_width()).truncate().show_ui(
-                                ui,
-                                |ui| {
-                                    let relative = !mixed && selected.is_none();
-                                    if ui.selectable_label(relative, base).clicked() && !relative {
-                                        change = Some(("sill_anchor", Ok(Value::Null)));
+                            let list = crate::dropdown::field(ui, (id, key)).selected_text(now).show_ui(ui, |ui| {
+                                let relative = !mixed && selected.is_none();
+                                if ui.selectable_label(relative, base).clicked() && !relative {
+                                    change = Some(("sill_anchor", Ok(Value::Null)));
+                                }
+                                for (level, story) in model.levels() {
+                                    let current = selected == Some(level);
+                                    if ui.selectable_label(current, &story.name).clicked() && !current {
+                                        change = Some(("sill_anchor", Ok(json!({"level":level}))));
                                     }
-                                    for (level, story) in model.levels() {
-                                        let current = selected == Some(level);
-                                        if ui.selectable_label(current, &story.name).clicked() && !current {
-                                            change = Some(("sill_anchor", Ok(json!({"level":level}))));
-                                        }
-                                    }
-                                },
-                            );
+                                }
+                            });
                             list.response
                                 .labelled_by(name.id)
                                 .on_hover_text(t(msg!("Changing the reference keeps the opening at its current height.")));

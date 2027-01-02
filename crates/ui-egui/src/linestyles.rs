@@ -8,9 +8,7 @@ use openarchistudio_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::{
-    Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, WidgetType, vec2,
-};
+use egui::{Align, Button, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
 use openarchistudio_core::lines::{LinePattern, LineStyle, SOLID, Segment};
 use openarchistudio_core::model::Model;
 use openarchistudio_core::pen::Pen;
@@ -440,7 +438,7 @@ impl BimApp {
             self.linework_style = if m.line_styles.contains_key(&wide) { wide } else { INVISIBLE.to_string() };
         }
         let l = ui.label(t("Line Style:"));
-        let c = ComboBox::from_id_salt("linework-style").selected_text(t(&self.linework_style)).width(160.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "linework-style", 160.0).selected_text(t(&self.linework_style)).show_ui(ui, |ui| {
             for n in &options {
                 if style_row(ui, m, m.line_styles.get(n), self.linework_style == *n, t(n)) {
                     self.linework_style.clone_from(n);
@@ -458,7 +456,7 @@ impl BimApp {
             self.line_style = openarchistudio_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();
         }
         let l = ui.label(t("Line Style:"));
-        let c = ComboBox::from_id_salt("detail-line-style").selected_text(&self.line_style).width(185.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "detail-line-style", 185.0).selected_text(&self.line_style).show_ui(ui, |ui| {
             let id = ui.make_persistent_id("line-search");
             let mut filter = ui.data_mut(|d| d.get_temp::<String>(id).unwrap_or_default());
             let query = search(ui, &mut filter);

@@ -108,14 +108,11 @@ impl BimApp {
                 section(ui, msg!("3D Document"), true, |ui| {
                     if let Some(key) = &mut d.replace {
                         let current = d.documents.iter().find(|row| row.0 == *key).map(|row| row.1.as_str()).unwrap_or_default();
-                        egui::ComboBox::from_id_salt("doc").width(ui.available_width()).truncate().selected_text(current).show_ui(
-                            ui,
-                            |ui| {
-                                for (id, name) in &d.documents {
-                                    ui.selectable_value(key, *id, name);
-                                }
-                            },
-                        );
+                        crate::dropdown::field(ui, "doc").selected_text(current).show_ui(ui, |ui| {
+                            for (id, name) in &d.documents {
+                                ui.selectable_value(key, *id, name);
+                            }
+                        });
                     } else {
                         ui.label(t("Name"));
                         ui.add(egui::TextEdit::singleline(&mut d.name).desired_width(f32::INFINITY));
@@ -150,9 +147,7 @@ impl BimApp {
                         ui.label(t("Place on Sheet"));
                         let label = |id| m.sheet(id).map(|s| format!("{}  {}", s.number, s.name)).unwrap_or_default();
                         let none = t("None");
-                        egui::ComboBox::from_id_salt("doc-sheet")
-                            .width(ui.available_width())
-                            .truncate()
+                        crate::dropdown::field(ui, "doc-sheet")
                             .selected_text(d.sheet.map(label).unwrap_or_else(|| none.to_string()))
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut d.sheet, None, none);

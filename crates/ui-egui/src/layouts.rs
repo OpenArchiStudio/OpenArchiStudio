@@ -5,7 +5,7 @@ use crate::{
     objects::section,
     popup::{Modal, body, footer},
 };
-use egui::{ComboBox, Context, DragValue, TextEdit, Ui};
+use egui::{Context, DragValue, TextEdit, Ui};
 use openarchistudio_core::{
     browser::{
         Tree,
@@ -38,7 +38,7 @@ pub(crate) fn sequence(ui: &mut Ui, seq: &mut Sequence, key: &str) {
             });
             ui.horizontal(|ui| {
                 let styles = ["1, 2, 3…", "01, 02, 03…", "001, 002, 003…", "A, B, C…", "a, b, c…"];
-                ComboBox::from_id_salt(key).width(128.).selected_text(styles[seq.style.min(4) as usize]).show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, key, 128.).selected_text(styles[seq.style.min(4) as usize]).show_ui(ui, |ui| {
                     for (i, s) in styles.iter().enumerate() {
                         ui.selectable_value(&mut seq.style, i as u8, *s);
                     }

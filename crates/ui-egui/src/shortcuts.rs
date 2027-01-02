@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use egui::{Align, ComboBox, Context, Event, Id as UiId, Key, Layout, Modifiers, RichText, ScrollArea, TextEdit, vec2};
+use egui::{Align, Context, Event, Id as UiId, Key, Layout, Modifiers, RichText, ScrollArea, TextEdit, vec2};
 use openarchistudio_core::geom::P2;
 use openarchistudio_core::snap::Kind as Snap;
 use openarchistudio_i18n::msg;
@@ -3309,14 +3309,14 @@ impl BimApp {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.add(TextEdit::singleline(&mut self.shortcuts_dialog.search).hint_text(t("Search…")).desired_width(170.0));
-                    ComboBox::from_id_salt("shortcut-filter").selected_text(t(self.shortcuts_dialog.filter.name())).show_ui(ui, |ui| {
+                    crate::dropdown::sized(ui, "shortcut-filter", 200.0).selected_text(t(self.shortcuts_dialog.filter.name())).show_ui(ui, |ui| {
                         for f in Filter::ALL {
                             ui.selectable_value(&mut self.shortcuts_dialog.filter, f, t(f.name()));
                         }
                     });
                     let category =
                         self.shortcuts_dialog.category.map_or_else(|| t("All categories").to_string(), |c| t(c.name()).to_string());
-                    ComboBox::from_id_salt("shortcut-category").selected_text(category).show_ui(ui, |ui| {
+                    crate::dropdown::sized(ui, "shortcut-category", 200.0).selected_text(category).show_ui(ui, |ui| {
                         if ui.selectable_label(self.shortcuts_dialog.category.is_none(), t("All categories")).clicked() {
                             self.shortcuts_dialog.category = None;
                         }
@@ -3333,8 +3333,7 @@ impl BimApp {
                 ui.add_space(2.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(t("Keyboard presets")).strong());
-                    ComboBox::from_id_salt("shortcut-preset")
-                        .selected_text(self.shortcuts_dialog.preset_pick.label().to_string())
+                    crate::dropdown::sized(ui, "shortcut-preset", 200.0).selected_text(self.shortcuts_dialog.preset_pick.label().to_string())
                         .show_ui(ui, |ui| {
                             ui.label(RichText::new(t("Built-in")).small().color(pal().muted));
                             for p in Profile::CHOICES {

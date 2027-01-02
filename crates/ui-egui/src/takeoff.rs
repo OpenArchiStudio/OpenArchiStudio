@@ -3,7 +3,7 @@
 //! level and the name — and opens it as the table a schedule is. It is the window's way to the command;
 //! nothing is counted here, the core's `takeoff` is.
 
-use egui::{Align, Button, ComboBox, Context, DragValue, Id as UiId, Layout, TextEdit};
+use egui::{Align, Button, Context, DragValue, Id as UiId, Layout, TextEdit};
 use openarchistudio_core::model::{Id, Model};
 use openarchistudio_core::takeoff::{By, CATEGORIES, MAX_WASTE};
 use serde_json::json;
@@ -81,7 +81,7 @@ impl BimApp {
                         .level
                         .and_then(|id| levels.iter().find(|(level, _)| *level == id))
                         .map_or_else(|| t("Whole project"), |(_, name)| name.as_str());
-                    let c = ComboBox::from_id_salt("takeoff-level").selected_text(picked).width(220.0).show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, "takeoff-level", 220.0).selected_text(picked).show_ui(ui, |ui| {
                         if ui.selectable_label(d.level.is_none(), t("Whole project")).clicked() {
                             d.level = None;
                         }

@@ -3,8 +3,8 @@
 //! field, a list of the pens 0 to 16 as wide as they draw.
 use crate::{graphics::pen_name, lang::t, pal};
 use egui::{
-    Align2, Color32, ComboBox, DragValue, FontId, Painter, PopupCloseBehavior, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
-    WidgetType, pos2, vec2,
+    Align2, Color32, DragValue, FontId, Painter, PopupCloseBehavior, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType,
+    pos2, vec2,
 };
 use openarchistudio_core::{
     pen::{MAX_PEN, Pen},
@@ -190,9 +190,8 @@ pub(crate) fn pen_field_u8(ui: &mut Ui, set: &Set, name: &str, label: Option<egu
 
 /// One of the pens 0 to 16: a list of them, each as wide as it draws. Named `name` for screen readers.
 pub(crate) fn weight_field(ui: &mut Ui, pen: &mut Pen, name: &str, width: f32) -> Response {
-    let r = ComboBox::from_id_salt(name)
+    let r = crate::dropdown::sized(ui, name, width)
         .selected_text(pen_name(*pen))
-        .width(width)
         .height(420.0)
         .show_ui(ui, |ui| {
             for each in (0..=MAX_PEN).map(Pen) {

@@ -1,7 +1,5 @@
 use super::*;
-use egui::{
-    Button, CollapsingHeader, Color32, ComboBox, Painter, Rect, Response, Shape, Stroke, Ui, WidgetInfo, WidgetType, Window, pos2, vec2,
-};
+use egui::{Button, CollapsingHeader, Color32, Painter, Rect, Response, Shape, Stroke, Ui, WidgetInfo, WidgetType, Window, pos2, vec2};
 
 const OPS: [Kind; 5] = [Kind::Subtract, Kind::SubtractUp, Kind::SubtractDown, Kind::Intersect, Kind::Union];
 
@@ -100,18 +98,15 @@ impl Palette {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(28., 28.), egui::Sense::hover());
             diagram(ui.painter(), r, self.operation, false);
-            ComboBox::from_id_salt("solid-operation").width(ui.available_width()).selected_text(t(name(self.operation))).show_ui(
-                ui,
-                |ui| {
-                    for op in OPS {
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(22., 22.), egui::Sense::hover());
-                            diagram(ui.painter(), r, op, false);
-                            ui.selectable_value(&mut self.operation, op, t(name(op)));
-                        });
-                    }
-                },
-            );
+            crate::dropdown::field(ui, "solid-operation").selected_text(t(name(self.operation))).show_ui(ui, |ui| {
+                for op in OPS {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(22., 22.), egui::Sense::hover());
+                        diagram(ui.painter(), r, op, false);
+                        ui.selectable_value(&mut self.operation, op, t(name(op)));
+                    });
+                }
+            });
         });
         ui.separator();
         ui.label(t(msg!("New surfaces of target")));

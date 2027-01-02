@@ -105,7 +105,7 @@ pub(crate) fn choice(ui: &mut Ui, m: &Model, own: &mut Option<String>) {
     ui.horizontal(|ui| {
         let label = ui.add_sized([108., 21.], egui::Label::new(t(msg!("Opening Surround"))).wrap());
         let shown = own.as_deref().map_or(by_type, |n| if n.is_empty() { none } else { n }).to_owned();
-        let r = egui::ComboBox::from_id_salt("opening-surround").width(117.).truncate().selected_text(shown).show_ui(ui, |ui| {
+        let r = crate::dropdown::sized(ui, "opening-surround", 117.).selected_text(shown).show_ui(ui, |ui| {
             ui.selectable_value(own, None, by_type);
             ui.selectable_value(own, Some(String::new()), none);
             for n in m.types.opening_surround.keys() {

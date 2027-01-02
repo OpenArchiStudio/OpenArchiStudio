@@ -101,7 +101,7 @@ impl Editor {
     fn contents(&mut self, ui: &mut Ui, tools: &BTreeSet<String>) {
         ui.horizontal(|ui| {
             let mut selected = self.selected.clone();
-            egui::ComboBox::from_id_salt("transfer-edit").width(245.).selected_text(name(&selected)).show_ui(ui, |ui| {
+            crate::dropdown::sized(ui, "transfer-edit", 245.).selected_text(name(&selected)).show_ui(ui, |ui| {
                 for k in Set::PRESETS.into_iter().chain(self.sets.keys().map(String::as_str)) {
                     ui.selectable_value(&mut selected, k.to_owned(), name(k));
                 }
@@ -133,7 +133,7 @@ impl Editor {
         ui.separator();
         let all = t(msg!("All tools"));
         let shown = if self.tool.is_empty() { all.to_owned() } else { super::kind(&self.tool) };
-        egui::ComboBox::from_id_salt("transfer-tool").selected_text(shown).show_ui(ui, |ui| {
+        crate::dropdown::sized(ui, "transfer-tool", 245.).selected_text(shown).show_ui(ui, |ui| {
             ui.selectable_value(&mut self.tool, String::new(), all);
             for k in tools {
                 ui.selectable_value(&mut self.tool, k.clone(), super::kind(k));

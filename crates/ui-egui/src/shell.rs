@@ -1,5 +1,5 @@
 //! The Shell tool's Options Bar and the shell its clicks draw; how they make one is the core's (`shells::tool`).
-use egui::{ComboBox, TextEdit, Ui};
+use egui::{TextEdit, Ui};
 use openarchistudio_core::{
     geom::P2,
     model::{Id, Model},
@@ -20,7 +20,7 @@ impl BimApp {
     pub(crate) fn shell_options(&mut self, ui: &mut Ui) {
         let was = self.shell_method;
         let l = ui.label(t("Method:"));
-        ComboBox::from_id_salt("shell-method")
+        crate::dropdown::sized(ui, "shell-method", 150.0)
             .selected_text(t(was.name()))
             .show_ui(ui, |ui| {
                 for m in Method::ALL {
@@ -34,7 +34,7 @@ impl BimApp {
             self.tool = Tool::Shell(Vec::new());
         }
         let l = ui.label(t("Profile:"));
-        ComboBox::from_id_salt("shell-shape")
+        crate::dropdown::sized(ui, "shell-shape", 150.0)
             .selected_text(t(self.shell_shape.name()))
             .show_ui(ui, |ui| {
                 for s in Shape::ALL {

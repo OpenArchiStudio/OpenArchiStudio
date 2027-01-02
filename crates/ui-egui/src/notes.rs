@@ -11,7 +11,7 @@ mod ruler;
 
 use crate::popup::Modal;
 
-use egui::{ComboBox, Context, DragValue, Event, Id as UiId, Key, PointerButton, Pos2, Rect, Response, Shape, Stroke, TextEdit, Ui};
+use egui::{Context, DragValue, Event, Id as UiId, Key, PointerButton, Pos2, Rect, Response, Shape, Stroke, TextEdit, Ui};
 use openarchistudio_core::geom::P2;
 use openarchistudio_core::model::{Element, Id, LeaderKind, Model, Note};
 use openarchistudio_core::render::{self, Drawing};
@@ -630,10 +630,8 @@ impl BimApp {
                         let font = &mut d.t.font;
                         let find = &mut d.find;
                         tb.row(t("Text Font"), |ui, l| {
-                            ComboBox::from_id_salt("text-type-font")
+                            crate::dropdown::field(ui, "text-type-font")
                                 .selected_text(font.as_str())
-                                .width(ui.available_width())
-                                .truncate()
                                 .height(320.0)
                                 .show_ui(ui, |ui| {
                                     ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

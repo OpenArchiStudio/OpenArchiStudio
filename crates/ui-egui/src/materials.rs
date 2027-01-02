@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::{
-    Align, Button, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, Mesh, Painter, Pos2, Rect, Response, RichText,
-    ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, Color32, ColorImage, Context, Grid, Id as UiId, Layout, Mesh, Painter, Pos2, Rect, Response, RichText, ScrollArea,
+    Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_core::engine::Session;
 use openarchistudio_core::favorites::{self, Favorites};
@@ -972,7 +972,7 @@ fn parameters(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material,
                     (ParameterKind::YesNo, msg!("Yes/No")),
                 ];
                 let shown = kinds.iter().find(|(k, _)| k == kind).map_or("", |(_, n)| t(n));
-                ComboBox::from_id_salt("material-parameter-kind").selected_text(shown).width(90.0).show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, "material-parameter-kind", 90.0).selected_text(shown).show_ui(ui, |ui| {
                     for (k, n) in kinds {
                         ui.selectable_value(kind, k, t(n));
                     }
@@ -1026,7 +1026,7 @@ impl BimApp {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Collection"));
                 let shown = c.collections.get(c.shown).map_or("", |x| x.id.as_str()).to_string();
-                let combo = ComboBox::from_id_salt("standard-collection").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                let combo = crate::dropdown::sized(ui, "standard-collection", 170.0).selected_text(shown).show_ui(ui, |ui| {
                     for (k, x) in c.collections.iter().enumerate() {
                         if ui.selectable_label(k == c.shown, format!("{} ({})", x.id, x.colors.len())).clicked() {
                             (c.shown, c.code) = (k, None);

@@ -5,7 +5,7 @@ use crate::popup::Modal;
 
 use openarchistudio_i18n::msg;
 
-use egui::{Align, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use openarchistudio_core::model::Model;
 use openarchistudio_core::pen::{LineWeights, MAX_PEN, MAX_SCALES, ScalePens, WIDTH_RANGE};
 use openarchistudio_core::units::Units;
@@ -84,7 +84,7 @@ fn model_tab(ui: &mut Ui, d: &mut LineWeightsDialog, units: Units) {
         let full = d.draft.model.len() >= MAX_SCALES;
         let mut add = None;
         ui.add_enabled_ui(!full && !free.is_empty(), |ui| {
-            let c = ComboBox::from_id_salt("line-weights-add").selected_text("").width(160.0).show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, "line-weights-add", 160.0).selected_text("").show_ui(ui, |ui| {
                 for n in &free {
                     if ui.selectable_label(false, units.scale(*n)).clicked() {
                         add = Some(*n);

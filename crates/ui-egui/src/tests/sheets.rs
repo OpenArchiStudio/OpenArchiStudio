@@ -71,6 +71,30 @@ fn saved_window_settings_keep_the_working_3d_view_virtual_until_an_edit_is_appli
         h.render().unwrap().save(std::path::Path::new(&folder).join("plan-view.png")).unwrap();
     }
     press(&mut h, "Cancel");
+    let set = openarchistudio_core::ids::Guid::new();
+    let name = "Рабочая документация с обозначениями дверей и окон, лестниц, ограждений и навесных стен";
+    h.state_mut().run("model_options", json!({"catalogue":{"plan":set,"sets":{(set.to_string()):{"name":name}}}}));
+    for width in [600., 1280.] {
+        h.set_size(egui::vec2(width, 800.));
+        h.state_mut().edit_source_view(key);
+        h.run();
+        let short = h.get_by_value("Entire model").rect();
+        let long = h.get_by_value(name).rect();
+        assert!((long.left() - short.left()).abs() < 1. && (long.right() - short.right()).abs() < 1., "{long:?} vs {short:?}");
+        assert!(
+            h.query_all_by_label("…").any(|n| {
+                let r = n.rect();
+                r.y_range().contains(long.center().y) && r.left() >= long.right() && r.right() <= width
+            }),
+            "the edit button must fit beside {long:?} at {width}"
+        );
+        if width == 600.
+            && let Ok(folder) = std::env::var("OAS_LAYOUT_SCREENSHOTS")
+        {
+            h.render().unwrap().save(std::path::Path::new(&folder).join("narrow-view.png")).unwrap();
+        }
+        press(&mut h, "Cancel");
+    }
     h.state_mut().open_3d(None);
     h.run();
     for apply in [false, true] {

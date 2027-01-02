@@ -38,7 +38,7 @@ impl Draft {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t(msg!("Story presets"))).strong());
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("new-language").width(145.).selected_text(lang.label()).show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, "new-language", 145.).selected_text(lang.label()).show_ui(ui, |ui| {
                     for l in Language::ALL {
                         ui.selectable_value(lang, l, l.label());
                     }

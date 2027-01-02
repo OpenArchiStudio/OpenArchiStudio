@@ -261,7 +261,7 @@ impl BimApp {
                     ui.add_enabled(false, TextEdit::singleline(&mut shown).desired_width(w)).labelled_by(l.id);
                 } else {
                     let shown = if f.material.is_empty() { t("(none)").to_string() } else { f.material.clone() };
-                    let c = ComboBox::from_id_salt(("form-material", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, ("form-material", i), w).selected_text(shown).show_ui(ui, |ui| {
                         for m in &materials {
                             if ui.selectable_label(*m == f.material, if m.is_empty() { t("(none)") } else { m }).clicked() {
                                 f.material.clone_from(m);
@@ -282,14 +282,13 @@ impl BimApp {
                 return;
             }
             let name = |v: bool| if v { t("Void") } else { t("Solid") };
-            let c =
-                ComboBox::from_id_salt(("form-solid-void", i)).selected_text(name(f.void)).width(width(ui)).truncate().show_ui(ui, |ui| {
-                    for v in [false, true] {
-                        if ui.selectable_label(f.void == v, name(v)).clicked() && f.void != v {
-                            void = Some(v);
-                        }
+            let c = crate::dropdown::sized(ui, ("form-solid-void", i), width(ui)).selected_text(name(f.void)).show_ui(ui, |ui| {
+                for v in [false, true] {
+                    if ui.selectable_label(f.void == v, name(v)).clicked() && f.void != v {
+                        void = Some(v);
                     }
-                });
+                }
+            });
             c.response.labelled_by(l.id);
             ui.end_row();
             // F10d: what a door's or a window's void cuts: the forms listed before it and the wall, whatever its place in

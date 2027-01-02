@@ -1,7 +1,7 @@
 //! An object's connectors in the Object Editor, as Revit's: placed from Create > Connectors, listed in the Project Browser as
 //! its forms are, and, selected, shown in Properties, where their numbers are typed.
 
-use egui::{ComboBox, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{TextEdit, Ui, WidgetInfo, WidgetType};
 use openarchistudio_core::object::{Category, Connector, ConnectorKind, ConnectorSystem, Domain, Expr, Flow, Load};
 use openarchistudio_i18n::msg;
 use serde_json::{Value, json};
@@ -206,7 +206,7 @@ impl ObjectEditor {
 /// `w` wide, as the text fields beside it, so the palette's column holds it.
 fn choose<T: Copy + PartialEq>(ui: &mut Ui, label: String, now: T, options: &[T], w: f32, name: impl Fn(T) -> String) -> Option<T> {
     let mut picked = None;
-    let c = ComboBox::from_id_salt(&label).selected_text(name(now)).width(w).truncate().show_ui(ui, |ui| {
+    let c = crate::dropdown::sized(ui, &label, w).selected_text(name(now)).show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(*o == now, name(*o)).clicked() {
                 picked = Some(*o);
@@ -260,7 +260,7 @@ pub(crate) fn connector_properties(ed: &mut ObjectEditor, ui: &mut Ui, i: usize)
                 ];
                 let label = format!("{} {n}", t("Connector Domain"));
                 let shown = c.base.domain.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)));
-                let r = ComboBox::from_id_salt(&label).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                let r = crate::dropdown::sized(ui, &label, w).selected_text(shown).show_ui(ui, |ui| {
                     for d in all {
                         let name = d.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)));
                         if ui.selectable_label(c.base.domain == d, name).clicked() {

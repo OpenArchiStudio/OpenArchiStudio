@@ -1,7 +1,7 @@
 //! Type Properties of sections and elevations, the dialogs Edit Type opens for them: the marks at
 //! their ends, their heading and numbering, and their lettering. A preview shows the mark and text.
 
-use egui::{ComboBox, Context, DragValue, Id as UiId, TextEdit};
+use egui::{Context, DragValue, Id as UiId, TextEdit};
 use openarchistudio_core::headings::{ElevationMarker, ElevationType, NumberStyle, NumberingMode, SectionMarker, SectionType};
 use openarchistudio_core::model::{Element, Id, Model};
 use serde_json::{Value, json};
@@ -24,10 +24,8 @@ struct TextForm<'a> {
 fn text_rows(tb: &mut Table, f: &mut TextForm<'_>, find: &mut String, fonts: &[String]) {
     tb.group("Text");
     tb.row(t("Text Font"), |ui, l| {
-        ComboBox::from_id_salt("section-type-font")
+        crate::dropdown::field(ui, "section-type-font")
             .selected_text(f.font.as_str())
-            .width(ui.available_width())
-            .truncate()
             .height(320.0)
             .show_ui(ui, |ui| {
                 ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

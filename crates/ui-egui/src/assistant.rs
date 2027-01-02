@@ -284,7 +284,7 @@ impl State {
         ui.horizontal(|ui| {
             ui.label(t("Show"));
             let shown = self.usage_filter.as_deref().map_or_else(|| t("All projects").to_string(), name_of);
-            egui::ComboBox::from_id_salt("assistant-usage-project").selected_text(shown).show_ui(ui, |ui| {
+            crate::dropdown::field(ui, "assistant-usage-project").selected_text(shown).show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.usage_filter, None, t("All projects"));
                 for key in &keys {
                     ui.selectable_value(&mut self.usage_filter, Some(key.clone()), name_of(key)).on_hover_text(key);
@@ -536,7 +536,7 @@ impl BimApp {
         ui.horizontal(|ui| {
             ui.label(t("Provider"));
             let before = a.provider;
-            egui::ComboBox::from_id_salt("assistant-provider").selected_text(a.provider.name()).show_ui(ui, |ui| {
+            crate::dropdown::sized(ui, "assistant-provider", 220.0).selected_text(a.provider.name()).show_ui(ui, |ui| {
                 for p in Provider::ALL {
                     ui.selectable_value(&mut a.provider, p, p.name());
                 }

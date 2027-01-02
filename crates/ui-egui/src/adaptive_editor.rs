@@ -1,7 +1,7 @@
 //! Direct editing of the canonical adaptive dependency model, without a graph canvas: the Properties beside the modelling view
 //! (`adaptive_view.rs`), and the list of every element, the test placement and what the evaluation says.
 use crate::lang::{t, tf};
-use egui::{ComboBox, DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use openarchistudio_core::adaptive::{
     self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show,
 };
@@ -286,7 +286,7 @@ fn pick<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &
     let shown = options.iter().find(|(v, _)| v == value).map(|(_, l)| t(l)).unwrap_or_default();
     // As wide as the group's value column.
     let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::new("object-group-column"))).unwrap_or(160.0);
-    let list = ComboBox::from_id_salt(label).selected_text(shown).width(column - 8.0).truncate().show_ui(ui, |ui| {
+    let list = crate::dropdown::sized(ui, label, column - 8.0).selected_text(shown).show_ui(ui, |ui| {
         for (v, l) in options {
             ui.selectable_value(value, *v, t(l));
         }

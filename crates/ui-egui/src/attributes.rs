@@ -522,7 +522,7 @@ pub(crate) fn named_parameter(
     let entries = crate::properties::Entries::of(model);
     let now = value.as_str().unwrap_or_default().to_owned();
     let mut picked = now.clone();
-    egui::ComboBox::from_id_salt("named").width(width).selected_text(&now).truncate().show_ui(ui, |ui| {
+    crate::dropdown::sized(ui, "named", width).selected_text(&now).show_ui(ui, |ui| {
         for name in entries.names(kind) {
             ui.selectable_value(&mut picked, name.clone(), name);
         }

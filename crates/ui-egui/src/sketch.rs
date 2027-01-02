@@ -1668,7 +1668,7 @@ impl BimApp {
     pub(crate) fn walls_outline_options(&mut self, ui: &mut Ui, level: Id) {
         let l = ui.label(t("Location Line:"));
         let mut side = self.outline_side;
-        let c = egui::ComboBox::from_id_salt("walls-outline-side").selected_text(t(side.label())).width(140.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "walls-outline-side", 140.0).selected_text(t(side.label())).show_ui(ui, |ui| {
             for s in OutlineSide::ALL {
                 ui.selectable_value(&mut side, s, t(s.label()));
             }
@@ -1679,13 +1679,13 @@ impl BimApp {
         let mut core = self.outline_core;
         let c = ui
             .add_enabled_ui(side != OutlineSide::Axis, |ui| {
-                egui::ComboBox::from_id_salt("walls-outline-core")
-                    .selected_text(if core { t("Core") } else { t("Finish") })
-                    .width(90.0)
-                    .show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, "walls-outline-core", 90.0).selected_text(if core { t("Core") } else { t("Finish") }).show_ui(
+                    ui,
+                    |ui| {
                         ui.selectable_value(&mut core, false, t("Finish"));
                         ui.selectable_value(&mut core, true, t("Core"));
-                    })
+                    },
+                )
             })
             .inner;
         c.response.labelled_by(l.id);
@@ -1874,7 +1874,7 @@ impl BimApp {
             let invisible = t("<Invisible lines>").to_string();
             let shown = sk.region.1.clone().unwrap_or_else(|| invisible.clone());
             let was = sk.region.1.clone();
-            let c = egui::ComboBox::from_id_salt("region-lines").selected_text(shown).width(160.0).show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, "region-lines", 160.0).selected_text(shown).show_ui(ui, |ui| {
                 ui.selectable_value(&mut sk.region.1, None, &invisible);
                 for (n, style) in &m.line_styles {
                     if crate::linestyles::style_row(ui, m, Some(style), sk.region.1.as_ref() == Some(n), n) {

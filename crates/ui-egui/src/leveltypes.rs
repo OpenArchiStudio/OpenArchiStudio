@@ -1,7 +1,7 @@
 //! Type Properties of spot elevations and levels, the dialogs Edit Type opens for them: units and places, the marker and
 //! whether a level's name shows, and the lettering of the label. A preview reads three heights as the type does.
 
-use egui::{ComboBox, Context, DragValue, Id as UiId, RichText, TextEdit};
+use egui::{Context, DragValue, Id as UiId, RichText, TextEdit};
 use openarchistudio_core::elevation_types::{ElevationFormat, LevelSymbol, LevelType, SpotElevationSymbol, SpotElevationType};
 use openarchistudio_core::model::{Element, Id, Model};
 use openarchistudio_core::units::Units;
@@ -57,10 +57,8 @@ struct TextForm<'a> {
 fn text_rows(tb: &mut Table, f: &mut TextForm<'_>, find: &mut String, fonts: &[String]) {
     tb.group("Text");
     tb.row(t("Text Font"), |ui, l| {
-        ComboBox::from_id_salt("elevation-type-font")
+        crate::dropdown::field(ui, "elevation-type-font")
             .selected_text(f.font.as_str())
-            .width(ui.available_width())
-            .truncate()
             .height(320.0)
             .show_ui(ui, |ui| {
                 ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

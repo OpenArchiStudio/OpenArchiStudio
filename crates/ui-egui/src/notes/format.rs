@@ -11,7 +11,7 @@ use crate::{
     properties::{grid, group_header},
 };
 use egui::{
-    Align2, Color32, ComboBox, DragValue, FontId, Id as UiId, Painter, Rect, Response, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo,
+    Align2, Color32, DragValue, FontId, Id as UiId, Painter, Rect, Response, Sense, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo,
     WidgetType, pos2, vec2,
 };
 use openarchistudio_core::{
@@ -156,11 +156,9 @@ fn anchors(ui: &mut Ui, now: TextAnchor) -> Option<TextAnchor> {
 fn fonts(ui: &mut Ui, salt: &str, shown: &str, mixed: bool, width: f32) -> (Option<String>, Response) {
     let mut picked = None;
     let find_id = UiId::new(("font-find", salt));
-    let r = ComboBox::from_id_salt(salt)
+    let r = crate::dropdown::sized(ui, salt, width)
         .selected_text(if mixed { "—" } else { shown })
-        .width(width)
         .height(320.0)
-        .truncate()
         .show_ui(ui, |ui| {
             let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
             ui.add(TextEdit::singleline(&mut find).hint_text(t("Search fonts")).desired_width(180.0));

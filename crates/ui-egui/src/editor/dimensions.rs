@@ -1208,7 +1208,7 @@ impl ObjectEditor {
         let mut picked: Option<Option<String>> = None;
         let mut create = false;
         ui.add_enabled_ui(one, |ui| {
-            let list = ComboBox::from_id_salt("object-dimension-label").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+            let list = crate::dropdown::sized(ui, "object-dimension-label", 200.0).selected_text(shown).show_ui(ui, |ui| {
                 if ui.selectable_label(d.label.is_none(), t(NONE)).clicked() {
                     picked = Some(None);
                 }

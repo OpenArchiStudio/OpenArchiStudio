@@ -294,7 +294,7 @@ impl BimApp {
                     ui.add_space(12.0);
                     ui.radio_value(&mut d.by, By::Name, t("Name"));
                     let mut picked = None;
-                    egui::ComboBox::from_id_salt("work-plane-name").selected_text(d.name.clone()).width(300.0).show_ui(ui, |ui| {
+                    crate::dropdown::sized(ui, "work-plane-name", 300.0).selected_text(d.name.clone()).show_ui(ui, |ui| {
                         for (_, label) in &choices {
                             if ui.selectable_label(d.name == *label, label).clicked() {
                                 picked = Some(label.clone());

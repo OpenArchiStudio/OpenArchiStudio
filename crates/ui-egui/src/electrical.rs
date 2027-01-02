@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use egui::{Button, ComboBox, DragValue, Grid, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Button, DragValue, Grid, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use openarchistudio_core::electrical::{
     EARTHINGS, MATERIALS, MAX_SIZES, MAX_SYSTEMS, MAX_VOLTAGES, MAX_WIRE_TYPES, Voltage, WireSize, WireType,
 };
@@ -360,7 +360,7 @@ pub(crate) fn systems_tab(ui: &mut Ui, d: &mut ElectricalDialog) {
             let n = (i + 1).to_string();
             text_field(ui, &mut r.name, 150.0, tf("System {} name", &[&n]));
             let c =
-                ComboBox::from_id_salt(("system-phases", r.key)).selected_text(r.value.phases.to_string()).width(48.0).show_ui(ui, |ui| {
+                crate::dropdown::sized(ui, ("system-phases", r.key), 48.0).selected_text(r.value.phases.to_string()).show_ui(ui, |ui| {
                     for p in 1..=3u8 {
                         ui.selectable_value(&mut r.value.phases, p, p.to_string());
                     }
@@ -403,7 +403,7 @@ pub(crate) fn wires_tab(ui: &mut Ui, d: &mut ElectricalDialog) {
         let l = ui.label(t("Wire type:"));
         let shown = d.wires.get(d.wire).map(|r| r.name.clone()).unwrap_or_default();
         let wires: Vec<(usize, String)> = d.wires.iter().enumerate().map(|(i, r)| (i, r.name.clone())).collect();
-        let c = ComboBox::from_id_salt("electrical-wire").selected_text(shown).width(220.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "electrical-wire", 220.0).selected_text(shown).show_ui(ui, |ui| {
             for (i, n) in &wires {
                 ui.selectable_value(&mut d.wire, *i, n);
             }

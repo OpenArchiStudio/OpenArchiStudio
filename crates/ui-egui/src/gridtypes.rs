@@ -3,7 +3,7 @@
 
 use crate::popup::Modal;
 
-use egui::{ComboBox, Context, DragValue, Id as UiId, TextEdit};
+use egui::{Context, DragValue, Id as UiId, TextEdit};
 use openarchistudio_core::grids::{GridSymbol, GridType};
 use openarchistudio_core::lines::SOLID;
 use openarchistudio_core::model::{Element, Id, Model};
@@ -132,10 +132,8 @@ impl BimApp {
                     let font = &mut d.t.font;
                     let find = &mut d.find;
                     tb.row(t("Text Font"), |ui, l| {
-                        ComboBox::from_id_salt("grid-type-font")
+                        crate::dropdown::field(ui, "grid-type-font")
                             .selected_text(font.as_str())
-                            .width(ui.available_width())
-                            .truncate()
                             .height(320.0)
                             .show_ui(ui, |ui| {
                                 ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

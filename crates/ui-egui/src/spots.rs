@@ -4,7 +4,7 @@
 //! units and alternate units), the grip on a selected spot coordinate's leader end, and Acquire Coordinates' pick in the view
 //! (Location > Manage > Pick in the View).
 
-use egui::{ComboBox, Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
+use egui::{Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use openarchistudio_core::coordinates::Origin;
 use openarchistudio_core::dims::Background;
 use openarchistudio_core::geom::P2;
@@ -318,10 +318,8 @@ fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
     let font = &mut x.font;
     let find = &mut d.find;
     tb.row(t("Text Font"), |ui, l| {
-        ComboBox::from_id_salt("spot-type-font")
+        crate::dropdown::field(ui, "spot-type-font")
             .selected_text(font.as_str())
-            .width(ui.available_width())
-            .truncate()
             .height(320.0)
             .show_ui(ui, |ui| {
                 ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

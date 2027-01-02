@@ -2,7 +2,7 @@ use super::query::Action;
 use super::*;
 use crate::icons::{self, Icon};
 use crate::lang::tc;
-use egui::{Align, Button, Color32, ComboBox, Frame, Key, Layout, Rect, RichText, ScrollArea, TextEdit, Ui, Window, pos2, vec2};
+use egui::{Align, Button, Color32, Frame, Key, Layout, Rect, RichText, ScrollArea, TextEdit, Ui, Window, pos2, vec2};
 use std::collections::BTreeMap;
 
 const PANEL: f32 = 482.;
@@ -320,8 +320,7 @@ impl Palette {
                 ui.add_sized([95., 19.], egui::Label::new(t("Condition")).halign(Align::Min));
                 ui.label(t("Value"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ComboBox::from_id_salt("logic")
-                        .width(66.)
+                    crate::dropdown::sized(ui, "logic", 66.)
                         .selected_text(match self.criteria.mode {
                             MatchMode::Auto => t("Auto"),
                             MatchMode::All => t("AND"),

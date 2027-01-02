@@ -287,11 +287,12 @@ impl BimApp {
                         });
                         ui.horizontal(|ui| {
                             let l = ui.label(t("Fit"));
-                            let c = egui::ComboBox::from_id_salt("background-fit").selected_text(t(fit_name(d.fit))).show_ui(ui, |ui| {
-                                for f in Fit::ALL {
-                                    ui.selectable_value(&mut d.fit, f, t(fit_name(f)));
-                                }
-                            });
+                            let c =
+                                crate::dropdown::sized(ui, "background-fit", 220.0).selected_text(t(fit_name(d.fit))).show_ui(ui, |ui| {
+                                    for f in Fit::ALL {
+                                        ui.selectable_value(&mut d.fit, f, t(fit_name(f)));
+                                    }
+                                });
                             c.response.labelled_by(l.id);
                         });
                     }

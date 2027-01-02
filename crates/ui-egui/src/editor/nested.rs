@@ -237,14 +237,13 @@ impl Rows<'_> {
                 let mut shown = worked_out(e, kind, self.values);
                 ui.add_enabled(false, TextEdit::singleline(&mut shown).desired_width(w)).labelled_by(l.id);
             } else if kind.entry().is_some() {
-                let c =
-                    ComboBox::from_id_salt(("nested-material", &id)).selected_text(text.clone()).width(w).truncate().show_ui(ui, |ui| {
-                        for m in self.entries.names(kind) {
-                            if ui.selectable_label(*m == text, m).clicked() {
-                                *e = Expr::Formula(m.clone());
-                            }
+                let c = crate::dropdown::sized(ui, ("nested-material", &id), w).selected_text(text.clone()).show_ui(ui, |ui| {
+                    for m in self.entries.names(kind) {
+                        if ui.selectable_label(*m == text, m).clicked() {
+                            *e = Expr::Formula(m.clone());
                         }
-                    });
+                    }
+                });
                 c.response.labelled_by(l.id);
             } else if ui.add(TextEdit::singleline(&mut text).desired_width(w)).labelled_by(l.id).changed() {
                 *e = Expr::Formula(text.clone());
@@ -279,7 +278,7 @@ impl BimApp {
         group(ui, msg!("Constraints"), |ui| {
             let l = ui.label(t("Type"));
             let shown = format!("{} : {}", inst.object, inst.type_name);
-            let c = ComboBox::from_id_salt(("nested-type", i)).selected_text(shown).width(width(ui) + 26.0).truncate().show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, ("nested-type", i), width(ui) + 26.0).selected_text(shown).show_ui(ui, |ui| {
                 for (f, ty) in &types {
                     if ui.selectable_label(*f == inst.object && *ty == inst.type_name, format!("{f} : {ty}")).clicked() {
                         // Another object's: what it set of the one before that this one hasn't goes.
@@ -459,7 +458,7 @@ pub(super) fn placing_options(ui: &mut Ui, ed: &mut ObjectEditor) {
     let types: Vec<(String, String)> = ed.nested.iter().flat_map(|n| n.object.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
     ui.separator();
     let l = ui.label(t("Type"));
-    let c = ComboBox::from_id_salt("nested-placing").selected_text(format!("{object} : {type_name}")).width(240.0).show_ui(ui, |ui| {
+    let c = crate::dropdown::sized(ui, "nested-placing", 240.0).selected_text(format!("{object} : {type_name}")).show_ui(ui, |ui| {
         for (f, ty) in types {
             let on = f == object && ty == type_name;
             let shown = format!("{f} : {ty}");

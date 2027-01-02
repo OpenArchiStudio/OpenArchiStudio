@@ -188,9 +188,9 @@ use std::sync::{Arc, Weak};
 
 use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{
-    Align, Align2, Area, CentralPanel, Color32, ComboBox, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key,
-    KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, UiBuilder, ViewportCommand, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Area, CentralPanel, Color32, Context, CornerRadius, Event, FontId, Frame, Grid, Id as UiId, Key, KeyboardShortcut,
+    Layout, Margin, Modifiers, Order, Panel, Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
+    UiBuilder, ViewportCommand, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_core::dims::Placing as DimMode;
 use openarchistudio_core::engine::{self, Session};
@@ -1526,7 +1526,7 @@ fn height_options(ui: &mut Ui, m: &Model, level: Id, top: &mut Option<Option<Id>
     let now = top.unwrap_or_else(|| above.first().map(|(id, _)| *id));
     let current = now.and_then(|id| m.level(id)).map_or(t("Unconnected"), |l| l.name.as_str());
     let label = ui.label(t("Height:"));
-    let combo = ComboBox::from_id_salt(salt).selected_text(current).width(130.0).show_ui(ui, |ui| {
+    let combo = crate::dropdown::sized(ui, salt, 130.0).selected_text(current).show_ui(ui, |ui| {
         for (id, name) in &above {
             if ui.selectable_label(now == Some(*id), *name).clicked() {
                 *top = Some(Some(*id));
@@ -4561,7 +4561,7 @@ impl BimApp {
     fn elevation_base(&mut self, ui: &mut Ui) {
         let l = ui.label(t("Elevation Base:"));
         let now = self.shape_base;
-        egui::ComboBox::from_id_salt("shape-elevation-base")
+        crate::dropdown::sized(ui, "shape-elevation-base", 150.0)
             .selected_text(t(now.name()))
             .show_ui(ui, |ui| {
                 for b in crate::shape::Base::ALL {
@@ -7763,7 +7763,7 @@ impl BimApp {
                     let lines = [(StairLine::Left, "Run: Left"), (StairLine::Centre, "Run: Center"), (StairLine::Right, "Run: Right")];
                     let l = ui.label(t("Location Line:"));
                     let now = lines.iter().find(|(k, _)| *k == self.stair_line).map_or("", |(_, s)| s);
-                    ComboBox::from_id_salt("stair-location-line")
+                    crate::dropdown::sized(ui, "stair-location-line", 150.0)
                         .selected_text(t(now))
                         .show_ui(ui, |ui| {
                             for (k, s) in lines {
@@ -7821,7 +7821,7 @@ impl BimApp {
                         .labelled_by(l.id)
                         .on_hover_text(t("The slope of the flight being drawn: change it between clicks for each flight its own"));
                     let was = self.slope_unit;
-                    egui::ComboBox::from_id_salt("ramp-slope-unit").selected_text(t(self.slope_unit.label())).show_ui(ui, |ui| {
+                    crate::dropdown::sized(ui, "ramp-slope-unit", 90.0).selected_text(t(self.slope_unit.label())).show_ui(ui, |ui| {
                         for u in SlopeUnit::ALL {
                             ui.selectable_value(&mut self.slope_unit, u, t(u.label()));
                         }
@@ -7837,7 +7837,7 @@ impl BimApp {
                         use openarchistudio_core::model::StairLine;
                         let lines = [(StairLine::Left, "Run: Left"), (StairLine::Centre, "Run: Center"), (StairLine::Right, "Run: Right")];
                         let now = lines.iter().find(|(x, _)| *x == self.ramp_line).map_or("", |(_, n)| n);
-                        egui::ComboBox::from_id_salt("ramp-line")
+                        crate::dropdown::sized(ui, "ramp-line", 150.0)
                             .selected_text(t(now))
                             .show_ui(ui, |ui| {
                                 for (x, n) in lines {
@@ -8090,7 +8090,7 @@ impl BimApp {
         height_options(ui, &self.session.model, level, &mut self.wall_top, &mut self.wall_height, "wall-top");
         let l = ui.label(t("Location Line:"));
         let now = self.wall_location;
-        let c = ComboBox::from_id_salt("wall-location").selected_text(t(now.label())).width(150.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "wall-location", 150.0).selected_text(t(now.label())).show_ui(ui, |ui| {
             for loc in Location::ALL {
                 if ui.selectable_label(loc == now, t(loc.label())).clicked() {
                     self.wall_location = loc;

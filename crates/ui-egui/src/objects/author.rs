@@ -184,7 +184,7 @@ impl Draft {
                                 None => t("Off"),
                             };
                             let mut origin = input.grip.map(|g| g.origin);
-                            ComboBox::from_id_salt("grip").width(78.).selected_text(label(origin)).show_ui(ui, |ui| {
+                            crate::dropdown::sized(ui, "grip", 78.).selected_text(label(origin)).show_ui(ui, |ui| {
                                 for option in [None, Some(Origin::Center), Some(Origin::Start), Some(Origin::End)] {
                                     if !hosted || matches!(option, None | Some(Origin::Center)) {
                                         ui.selectable_value(&mut origin, option, label(option));

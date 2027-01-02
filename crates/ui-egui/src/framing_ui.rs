@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use egui::{ComboBox, Context, Grid, Layout, RichText, TextEdit, Ui};
+use egui::{Context, Grid, Layout, RichText, TextEdit, Ui};
 use openarchistudio_core::framing::Role;
 use openarchistudio_core::geom::P2;
 use openarchistudio_core::model::{Element, FramingMember, FramingSystem, Id, Model};
@@ -389,7 +389,7 @@ impl BimApp {
         let hint = self.session.model.units.name();
         let Tool::Member(pl) = &mut self.tool else { return };
         let l = ui.label(t("Role:"));
-        let c = ComboBox::from_id_salt("member-role").selected_text(pl.role.clone()).width(110.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "member-role", 110.0).selected_text(pl.role.clone()).show_ui(ui, |ui| {
             for role in Role::ALL {
                 if ui.selectable_label(pl.role == role.name(), role.name()).clicked() {
                     pl.role = role.name().into();

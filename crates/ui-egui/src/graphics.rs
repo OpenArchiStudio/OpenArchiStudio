@@ -13,9 +13,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{
-    Align, Align2, Button, Checkbox, Color32, ComboBox, Context, DragValue, FontId, Grid, Id as UiId, Layout, Painter, Rect, RichText,
-    ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, WidgetType, pos2,
-    vec2,
+    Align, Align2, Button, Checkbox, Color32, Context, DragValue, FontId, Grid, Id as UiId, Layout, Painter, Rect, RichText, ScrollArea,
+    Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_core::graphics::{
     ANNOTATION, Applied, Dash, Detail, Graphics, Group, IMPORTED, MODEL, Override, PatternFill, SCANS, Style, VisualStyle,
@@ -511,7 +510,7 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let l = ui.label(t("Filter:"));
-                    let c = ComboBox::from_id_salt("view-filter-name").selected_text(&d.picked).width(220.0).show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, "view-filter-name", 220.0).selected_text(&d.picked).show_ui(ui, |ui| {
                         for name in model.view_filters.keys() {
                             if ui.selectable_label(*name == d.picked, name).clicked() {
                                 picked = Some(name.clone());
@@ -672,10 +671,8 @@ impl BimApp {
                         Orientation::TrueNorth => t("True North"),
                     };
                     let mut now = own.orientation;
-                    egui::ComboBox::from_id_salt("view-orientation")
+                    crate::dropdown::field(ui, "view-orientation")
                         .selected_text(name(now))
-                        .width(ui.available_width())
-                        .truncate()
                         .show_ui(ui, |ui| {
                             for o in [Orientation::ProjectNorth, Orientation::TrueNorth] {
                                 ui.selectable_value(&mut now, o, name(o));
@@ -1275,7 +1272,7 @@ fn filters(ui: &mut Ui, d: &mut VgDialog, model: &Model, shown: &Graphics, enabl
         let others: Vec<String> = model.view_filters.keys().filter(|n| !applied.contains(n)).cloned().collect();
         let label = ui.label(t("Add filter:"));
         let mut add = None;
-        let c = ComboBox::from_id_salt("vg-add-filter").selected_text(t("<Pick>")).width(180.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "vg-add-filter", 180.0).selected_text(t("<Pick>")).show_ui(ui, |ui| {
             for n in &others {
                 if ui.selectable_label(false, n).clicked() {
                     add = Some(n.clone());

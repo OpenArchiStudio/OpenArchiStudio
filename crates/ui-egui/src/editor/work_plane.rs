@@ -227,7 +227,7 @@ impl ObjectEditor {
                     ui.radio_value(&mut d.by, By::Name, t("Name"));
                     let shown = listed.iter().find(|(p, _)| *p == d.chosen).map(|(_, l)| t(l).to_string()).unwrap_or_default();
                     let mut picked = None;
-                    egui::ComboBox::from_id_salt("object-work-plane-name").selected_text(shown).width(300.0).show_ui(ui, |ui| {
+                    crate::dropdown::sized(ui, "object-work-plane-name", 300.0).selected_text(shown).show_ui(ui, |ui| {
                         for (p, label) in &listed {
                             if ui.selectable_label(d.chosen == *p, t(label)).clicked() {
                                 picked = Some(*p);

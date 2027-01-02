@@ -5,8 +5,8 @@
 
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Button, ComboBox, DragValue, Frame, Grid, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, Stroke,
-    TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, DragValue, Frame, Grid, Id as UiId, Key, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
+    UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_i18n::msg;
 
@@ -382,7 +382,7 @@ impl Table<'_> {
         let word = options.iter().find(|o| o.1 == typed).map_or(typed, |o| &o.0);
         self.row(label, |ui, l| {
             let mut picked = None;
-            let c = ComboBox::from_id_salt(id).selected_text(word).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+            let c = crate::dropdown::field(ui, id).selected_text(word).show_ui(ui, |ui| {
                 for o in options {
                     if ui.selectable_label(o.1 == typed, &o.0).clicked() && o.1 != typed {
                         picked = Some(o);

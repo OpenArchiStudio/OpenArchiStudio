@@ -5,7 +5,7 @@
 
 use crate::popup::Modal;
 
-use egui::{ComboBox, Context, DragValue, Grid, Id as UiId, RichText, TextEdit};
+use egui::{Context, DragValue, Grid, Id as UiId, RichText, TextEdit};
 use openarchistudio_core::dims::{Background, DimString, DimensionType, NumberStyle, Read, TextFit, TextPosition, Tick, Witness};
 use openarchistudio_core::model::{DimKind, Element, Id, Model};
 use openarchistudio_core::units::Units;
@@ -344,10 +344,8 @@ fn lettering_fields(
     }
     let font = &mut ty.font;
     tb.row(t("Text Font"), |ui, l| {
-        ComboBox::from_id_salt("dimension-type-font")
+        crate::dropdown::field(ui, "dimension-type-font")
             .selected_text(font.as_str())
-            .width(ui.available_width())
-            .truncate()
             .height(320.0)
             .show_ui(ui, |ui| {
                 ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));

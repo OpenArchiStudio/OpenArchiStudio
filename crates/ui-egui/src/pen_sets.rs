@@ -339,13 +339,10 @@ impl Editor {
                     {
                         self.pen_mut().mm = width / factor;
                     }
-                    egui::ComboBox::from_id_salt("pen-units").width(59.).selected_text(if self.points { "pt" } else { "mm" }).show_ui(
-                        ui,
-                        |ui| {
-                            ui.selectable_value(&mut self.points, false, "mm");
-                            ui.selectable_value(&mut self.points, true, "pt");
-                        },
-                    );
+                    crate::dropdown::sized(ui, "pen-units", 59.).selected_text(if self.points { "pt" } else { "mm" }).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.points, false, "mm");
+                        ui.selectable_value(&mut self.points, true, "pt");
+                    });
                 });
                 ui.add_space(6.);
                 ui.label(t("Description"));

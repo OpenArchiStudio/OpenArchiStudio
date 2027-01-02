@@ -11,7 +11,7 @@ use openarchistudio_i18n::msg;
 
 use std::sync::Arc;
 
-use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, Popup, RichText, ScrollArea, TextEdit, Ui, vec2};
+use egui::{Align, Button, Context, Grid, Id as UiId, Layout, Popup, RichText, ScrollArea, TextEdit, Ui, vec2};
 use openarchistudio_core::graphics::{Graphics, Group, Override};
 use openarchistudio_core::model::{Element, Id, Model};
 use openarchistudio_core::phasing::{self, PhaseFilter, Presentation, Status};
@@ -397,7 +397,7 @@ impl BimApp {
         let unseen = self.active_option_unseen();
         let shown = RichText::new(active.clone().unwrap_or_else(|| main.clone()));
         let shown = if unseen { shown.color(pal().error) } else { shown };
-        let c = ComboBox::from_id_salt("active-option").selected_text(shown).width(190.0).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, "active-option", 190.0).selected_text(shown).show_ui(ui, |ui| {
             if ui.selectable_label(active.is_none(), &main).clicked() {
                 picked = Some(None);
             }
@@ -627,14 +627,13 @@ impl BimApp {
             let label = ui.label(t("Phase"));
             let shown = g.phase.clone().or_else(|| model.phases.last().cloned()).unwrap_or_default();
             ui.add_enabled_ui(!follows, |ui| {
-                let c =
-                    ComboBox::from_id_salt((0, "phase")).selected_text(&shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
-                        for p in &model.phases {
-                            if ui.selectable_label(*p == shown, p).clicked() && g.phase.as_ref() != Some(p) {
-                                set = Some(json!({"view": view, "phase": p}));
-                            }
+                let c = crate::dropdown::field(ui, (0, "phase")).selected_text(&shown).show_ui(ui, |ui| {
+                    for p in &model.phases {
+                        if ui.selectable_label(*p == shown, p).clicked() && g.phase.as_ref() != Some(p) {
+                            set = Some(json!({"view": view, "phase": p}));
                         }
-                    });
+                    }
+                });
                 c.response.labelled_by(label.id);
             });
             ui.end_row();

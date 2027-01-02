@@ -168,9 +168,8 @@ impl Draft {
         if let Some(materials) = materials {
             ui.horizontal(|ui| {
                 ui.label(t("Material"));
-                egui::ComboBox::from_id_salt("section-material")
+                crate::dropdown::sized(ui, "section-material", (ui.available_width() - 10.).max(60.))
                     .selected_text(skin.material.as_deref().unwrap_or("—"))
-                    .width((ui.available_width() - 10.).max(60.))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut skin.material, None, "—");
                         for name in materials {

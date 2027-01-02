@@ -2005,7 +2005,7 @@ impl BimApp {
                 } else {
                     planes.iter().find(|(p, _)| *p == ed.modeller.work_plane).map(|(_, n)| n.clone()).unwrap_or_default()
                 };
-                let list = ComboBox::from_id_salt("object-placement-plane").selected_text(shown).width(280.0).show_ui(ui, |ui| {
+                let list = crate::dropdown::sized(ui, "object-placement-plane", 280.0).selected_text(shown).show_ui(ui, |ui| {
                     // As Revit's: Pick first, a plane picked in the view.
                     if ui.selectable_label(ed.modeller.picking_plane, t(PICK)).clicked() {
                         ed.modeller.picking_plane = true;

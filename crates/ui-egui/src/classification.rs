@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use egui::{
-    Align, Button, Color32, ComboBox, Context, CursorIcon, Frame, Grid, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
-    WidgetInfo, WidgetType, vec2,
+    Align, Button, Color32, Context, CursorIcon, Frame, Grid, Layout, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo,
+    WidgetType, vec2,
 };
 use openarchistudio_assistant::net::Net;
 use openarchistudio_assistant::{Chat, Done, MAX_HISTORY, Msg, Provider, Usage, complete};
@@ -518,7 +518,7 @@ impl BimApp {
         }
         ui.horizontal(|ui| {
             ui.label(t("Table"));
-            ComboBox::from_id_salt("classification-hand-table").selected_text(&d.table).show_ui(ui, |ui| {
+            crate::dropdown::sized(ui, "classification-hand-table", 240.0).selected_text(&d.table).show_ui(ui, |ui| {
                 for n in &tables {
                     ui.selectable_value(&mut d.table, n.clone(), n);
                 }

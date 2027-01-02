@@ -6,7 +6,7 @@ use crate::popup::Modal;
 
 use std::collections::BTreeSet;
 
-use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui};
+use egui::{Align, Button, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui};
 use openarchistudio_core::model::Id;
 use openarchistudio_core::selection::{self, CATEGORY, Group};
 
@@ -101,9 +101,8 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let label = ui.label(t("Filter by:"));
-                    let combo = ComboBox::from_id_salt("selection-filter-by")
+                    let combo = crate::dropdown::sized(ui, "selection-filter-by", 220.0)
                         .selected_text(t(&d.by))
-                        .width(220.0)
                         .height(LIST_HEIGHT)
                         .show_ui(ui, |ui| {
                             for f in &d.fields {

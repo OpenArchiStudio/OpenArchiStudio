@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use egui::{Align, Checkbox, Color32, ComboBox, Context, Id as UiId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align, Checkbox, Color32, Context, Id as UiId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use openarchistudio_core::geom::P2;
 use openarchistudio_core::model::{Element, Id};
 use openarchistudio_core::render::View;
@@ -144,7 +144,7 @@ impl BimApp {
                         Onto::New => t("A new sheet").to_string(),
                         Onto::Sheet(n) => sheets.iter().find(|(num, _)| num == n).map_or_else(|| n.clone(), |(_, label)| label.clone()),
                     };
-                    let c = ComboBox::from_id_salt("rebar-detail-onto").selected_text(shown).width(220.0).show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, "rebar-detail-onto", 220.0).selected_text(shown).show_ui(ui, |ui| {
                         if ui.selectable_label(d.onto == Onto::Nothing, t("No sheet")).clicked() {
                             d.onto = Onto::Nothing;
                         }

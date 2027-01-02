@@ -3,7 +3,7 @@
 //! Style menu, in both looks of the window; OK and Apply run `graphic_display_options` on the view the 3D tab shows, which both
 //! painters (the processor's and the card's) draw as it says.
 
-use egui::{Align, Checkbox, ComboBox, Context, Id as UiId, Layout, RichText};
+use egui::{Align, Checkbox, Context, Id as UiId, Layout, RichText};
 use openarchistudio_core::graphics::{Daylight, Sun, VisualStyle};
 use openarchistudio_core::model::Element;
 use openarchistudio_core::view3d::{DisplayOptions, MAX_SILHOUETTE};
@@ -133,7 +133,7 @@ impl BimApp {
                     .on_disabled_hover_text(t("Hidden Line and Wireframe always draw their edges"));
                 ui.horizontal(|ui| {
                     let l = ui.label(t("Silhouettes"));
-                    let c = ComboBox::from_id_salt("silhouettes").selected_text(width(d.options.silhouette)).show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, "silhouettes", 140.0).selected_text(width(d.options.silhouette)).show_ui(ui, |ui| {
                         for px in 0..=MAX_SILHOUETTE {
                             ui.selectable_value(&mut d.options.silhouette, px, width(px));
                         }

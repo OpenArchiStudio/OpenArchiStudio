@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use egui::{Align, ComboBox, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use openarchistudio_core::export::page::{self, Anchor, Colour, Orientation, PageSetup, Pages, Scale};
 use openarchistudio_core::export::{self, Content, Family, Format, Item, Job, Kind, Options, Paged, Status as Ready, Takes};
 use openarchistudio_core::geom::P2;
@@ -571,7 +571,7 @@ impl BimApp {
                         d.of = Of::Set(first);
                     }
                     if let Of::Set(current) = &mut d.of {
-                        ComboBox::from_id_salt("export-print-set").width(150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
+                        crate::dropdown::sized(ui, "export-print-set", 150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
                             for name in &names {
                                 ui.selectable_value(current, name.to_string(), name.as_str());
                             }
@@ -696,7 +696,7 @@ pub(crate) fn format_options(
                 Origin::Survey => t("Survey Point"),
                 Origin::Shared => t("Shared coordinates"),
             };
-            ComboBox::from_id_salt("export-origin").selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
+            crate::dropdown::sized(ui, "export-origin", 220.0).selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
                 for origin in [Origin::Internal, Origin::Base, Origin::Survey, Origin::Shared] {
                     ui.selectable_value(&mut o.ifc_origin, origin, name(origin));
                 }
@@ -783,7 +783,7 @@ fn page_setup(
                 (None, Some(name)) => name.clone(),
                 (None, None) => own_name.clone(),
             };
-            ComboBox::from_id_salt("export-paper").selected_text(shown).show_ui(ui, |ui| {
+            crate::dropdown::sized(ui, "export-paper", 150.0).selected_text(shown).show_ui(ui, |ui| {
                 if ui.selectable_label(p.size.is_none() && p.paper.is_none(), own_name).clicked() {
                     (p.size, p.paper) = (None, None);
                 }

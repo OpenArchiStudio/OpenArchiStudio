@@ -109,7 +109,7 @@ impl BimApp {
                     ui.add_sized([220.0, 20.0], TextEdit::singleline(&mut b.name)).labelled_by(l.id);
                     ui.end_row();
                     let l = ui.label(t("Units"));
-                    let c = egui::ComboBox::from_id_salt("point-cloud-units").selected_text(b.units).show_ui(ui, |ui| {
+                    let c = crate::dropdown::sized(ui, "point-cloud-units", 220.0).selected_text(b.units).show_ui(ui, |ui| {
                         for u in UNITS {
                             ui.selectable_value(&mut b.units, u, u);
                         }
@@ -534,7 +534,7 @@ pub(crate) fn scan_colour_rows(
     let before = now;
     ui.add_enabled_ui(enabled, |ui| {
         let l = ui.label(t("Color Mode"));
-        let c = egui::ComboBox::from_id_salt((salt, "scan-mode")).selected_text(t(scan_mode_name(Some(now)))).show_ui(ui, |ui| {
+        let c = crate::dropdown::sized(ui, (salt, "scan-mode"), 140.0).selected_text(t(scan_mode_name(Some(now)))).show_ui(ui, |ui| {
             for (by, name) in SCAN_MODES {
                 ui.selectable_value(&mut now.by, by, t(name));
             }

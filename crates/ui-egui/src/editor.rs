@@ -48,8 +48,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use egui::{
-    Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Color32, ColorImage, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
+    TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use openarchistudio_core::engine::Session;
 use openarchistudio_core::model::{Model, Operation};
@@ -1701,7 +1701,7 @@ impl StyleChoices {
 fn pick_name(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, name: String, value: &mut String, names: &[String], w: f32) {
     let none = t(msg!("<Default>")).to_string();
     let shown = if value.trim().is_empty() { none.clone() } else { value.clone() };
-    let c = ComboBox::from_id_salt(salt).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+    let c = crate::dropdown::sized(ui, salt, w).selected_text(shown).show_ui(ui, |ui| {
         ui.selectable_value(value, String::new(), &none);
         for n in names {
             ui.selectable_value(value, n.clone(), n);
@@ -1773,7 +1773,7 @@ fn symbol_properties(ed: &mut ObjectEditor, ui: &mut Ui, i: usize, choices: &Sty
                 ui.label(t("Pattern"));
                 let solid = t(openarchistudio_core::fills::SOLID_FILL).to_string();
                 let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
-                let c = ComboBox::from_id_salt(("fe-symbol-pattern", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                let c = crate::dropdown::sized(ui, ("fe-symbol-pattern", i), w).selected_text(shown).show_ui(ui, |ui| {
                     ui.selectable_value(&mut y.pattern, String::new(), &solid);
                     for name in patterns {
                         ui.selectable_value(&mut y.pattern, name.clone(), name);
@@ -1952,7 +1952,7 @@ fn symbol_properties(ed: &mut ObjectEditor, ui: &mut Ui, i: usize, choices: &Sty
         if !subs.is_empty() || !y.subcategory.is_empty() {
             ui.label(t("Subcategory"));
             let shown = if y.subcategory.is_empty() { t("None").to_string() } else { t(&y.subcategory).to_string() };
-            let c = ComboBox::from_id_salt(("fe-symbol-sub", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+            let c = crate::dropdown::sized(ui, ("fe-symbol-sub", i), w).selected_text(shown).show_ui(ui, |ui| {
                 ui.selectable_value(&mut y.subcategory, String::new(), t("None"));
                 for name in &subs {
                     ui.selectable_value(&mut y.subcategory, name.to_string(), t(name));
