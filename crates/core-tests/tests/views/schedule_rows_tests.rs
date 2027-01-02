@@ -127,6 +127,38 @@ fn random_edits_bring_the_inventories_and_grouped_schedules_up_to_date_as_made_w
 
 /// A finish covered by what stands against it: moving that uncovers it, though nothing of the finish's own element changes.
 #[test]
+fn a_wall_body_length_follows_the_finished_join_and_undo() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points": [[0,0],[3000,4000]], "type":"Exterior - 300mm"}
+           wall {"points": [[3000,4000],[-1000,7000]], "type":"Exterior - 300mm"}"#,
+    )
+    .unwrap();
+    add(
+        &mut s,
+        json!({"name":"Wall cuts", "category":"wall", "fields":[{"name":"Length"},{"name":"Body Length"},
+        {"name":"Metres", "formula":"Body Length / 1000"}]}),
+    );
+    let (_, sc) = schedules(&s).remove(0);
+    let joined = table(&s.model, &sc).unwrap();
+    assert_eq!(joined.rows.len(), 2);
+    for row in &joined.rows {
+        assert_eq!(row[0].as_f64(), Some(5000.));
+        assert!((row[1].as_f64().unwrap() - 1000. * row[2].as_f64().unwrap()).abs() < 1e-6);
+    }
+    assert!(joined.rows.iter().any(|r| (r[1].as_f64().unwrap() - 5000.).abs() > 1.));
+    held(&s, "joined");
+    let id = joined.ids[0][0];
+    s.execute("move", &json!({"ids":[id],"by":[9000,0]})).unwrap();
+    held(&s, "separated");
+    let free = table(&s.model, &sc).unwrap();
+    assert!(free.rows.iter().all(|r| (r[1].as_f64().unwrap() - 5000.).abs() < 1e-6));
+    s.execute("undo", &json!({})).unwrap();
+    held(&s, "rejoined");
+    assert_eq!(table(&s.model, &sc).unwrap().rows, joined.rows);
+}
+
+#[test]
 fn a_finish_is_measured_again_when_what_covers_it_moves() {
     use openarchistudio_core::project_layers::Combination;
     let mut s = Session::new();

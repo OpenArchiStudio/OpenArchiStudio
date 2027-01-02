@@ -657,6 +657,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Perimeter"), Kind::Length, From::Key("plan_perimeter")),
             (msg!("Net Volume"), Kind::Volume, From::Key("net_volume_m3")),
             (msg!("Material"), Kind::Text, From::Material),
+            (msg!("Body Length"), Kind::Length, From::Faces),
         ],
     ),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
@@ -1659,6 +1660,25 @@ impl Faces {
     fn of(m: &Model, id: Id, e: &Element) -> Self {
         let mut out = Self::default();
         match e {
+            Element::Wall(w) if !w.axis_only() && w.arc == 0. => {
+                // Project the finished solid onto its own axis. Each end
+                // can be set by a different face of a mitre, or by a cut.
+                // A chord across a curved wall is not its developed length.
+                let along = (w.end - w.start).unit();
+                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+                for body in crate::view3d::solids_in(m, &[(id, e)], Some(&m.wall_index())) {
+                    if body.owner() == id {
+                        for [x, y, _] in body.corners() {
+                            let t = (crate::geom::P2(x, y) - w.start).dot(along);
+                            lo = lo.min(t);
+                            hi = hi.max(t);
+                        }
+                    }
+                }
+                if lo < hi {
+                    out.values.insert("Body Length", hi - lo);
+                }
+            }
             Element::Toposolid(t) => {
                 let area = m
                     .toposolid_faces(t)

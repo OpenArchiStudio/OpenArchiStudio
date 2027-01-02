@@ -64,6 +64,10 @@ msgstr "Прикроватная тумба"
 msgid "Bench"
 msgstr "Скамья"
 
+#: crates/model/src/schedule.rs
+msgid "Body Length"
+msgstr "Длина тела стены"
+
 #: crates/model/src/object.rs
 msgid "Bookcase"
 msgstr "Книжный стеллаж"

@@ -76,6 +76,10 @@ msgstr ""
 msgid "Board · laminated"
 msgstr ""
 
+#: crates/model/src/schedule.rs
+msgid "Body Length"
+msgstr ""
+
 #: crates/model/src/object.rs
 msgid "Bookcase"
 msgstr ""

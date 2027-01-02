@@ -65,7 +65,13 @@ impl Project<'_> {
         page.widths.remove(1);
         page.alignment.remove(1);
         page.omit_total = !result.total;
-        require(*operand == 0x5723b6c48912434da3f6ab02b192864c, "unsupported wall length measurement")?;
+        let (formula, note) = match *operand {
+            0x5723b6c48912434da3f6ab02b192864c => ("Height / 1000", "live wall heights with partial paper styling"),
+            key if key != 0 && !self.db.is(key, "project-property") && matches!(hidden.name.as_str(), "3D Length" | "3D-длина") => {
+                ("Body Length / 1000", "straight wall body lengths with partial joins and paper styling")
+            }
+            _ => return Err("unsupported wall length measurement".into()),
+        };
         let sc = Schedule {
             of: "wall".into(),
             name: source.name.clone(),
@@ -78,7 +84,7 @@ impl Project<'_> {
                 Field {
                     name: result.name.clone(),
                     heading: Some(if result.heading.is_empty() { &result.name } else { &result.heading }.clone()),
-                    formula: Some("Height / 1000".into()),
+                    formula: Some(formula.into()),
                     kind: Some(Kind::Number),
                     total: true,
                     ..Default::default()
@@ -92,7 +98,7 @@ impl Project<'_> {
         };
         openarchistudio_core::schedule::check(&self.session.model, &sc)?;
         self.add_paper_element(id, Element::Schedule(sc))?;
-        self.report.partial(id, "live wall quantities with a schedule-local calculation and partial paper styling");
+        self.report.partial(id, note);
         Ok(())
     }
 }
