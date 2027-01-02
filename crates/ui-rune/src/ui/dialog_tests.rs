@@ -155,6 +155,20 @@ fn a_choice_is_made_from_its_list() {
     );
     assert_eq!(rt.state.dialogs.form.as_ref().and_then(|f| f.open), None);
     assert!(rt.state.dialogs.form.is_some(), "and the form stays open");
+    let long = "Отметка относительно геодезического репера на строительной площадке";
+    rt.update(|s, _| {
+        let form = s.dialogs.form.as_mut().unwrap();
+        form.form.fields[base].kind = crate::forms::Kind::Choice(vec![long.to_owned()]);
+        form.entries[base].choice = long.to_owned();
+    });
+    for width in [440., 1280.] {
+        rt.set_viewport((width, 800.), 1.);
+        settle(&mut rt);
+        let row = rt.presented(&format!("row-{base}")).unwrap().0;
+        let field = rt.presented(&format!("choice-{base}-trigger")).unwrap().0;
+        assert!((field[0] + field[2] - row[0] - row[2]).abs() < 1., "{field:?} in {row:?}");
+        assert!(field[0] + field[2] <= width && field[2] > 0.);
+    }
 }
 
 #[test]
@@ -164,6 +178,16 @@ fn settings_open_from_the_bar_and_from_ctrl_comma_and_close() {
     assert!(rt.state.dialogs.settings.is_some(), "the Settings button opens it");
     for key in ["language-row", "units-row", "theme-row", "profile-row", "settings-project-info", "settings-close"] {
         assert!(rt.find(key).is_some(), "{key} is in the dialog");
+    }
+    for width in [440., 1280.] {
+        rt.set_viewport((width, 800.), 1.);
+        settle(&mut rt);
+        let column = rt.presented("language-trigger").unwrap().0;
+        assert!(column[0] + column[2] <= width && column[2] > 0.);
+        for key in ["units-trigger", "theme-trigger", "profile-trigger"] {
+            let field = rt.presented(key).unwrap().0;
+            assert!((column[0] - field[0]).abs() < 1. && (column[2] - field[2]).abs() < 1., "{key} at {field:?} vs {column:?}");
+        }
     }
     tap(&mut rt, "settings-close");
     assert!(rt.state.dialogs.settings.is_none() && rt.find("settings-close").is_none());

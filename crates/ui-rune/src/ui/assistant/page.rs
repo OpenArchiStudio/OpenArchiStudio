@@ -38,7 +38,7 @@ fn select(
         .label(label.to_string())
         .current(Some(current_shown.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(220.0)
+        .fill()
         .open(open)
         .on_toggle(move |s: &mut App| s.assistant_toggle_list(which))
         .on_close(|s: &mut App| s.assistant_close_list())

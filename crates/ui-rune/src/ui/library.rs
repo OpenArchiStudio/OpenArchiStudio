@@ -30,7 +30,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .current(d.selected.as_deref())
         .placeholder(t("Nothing here yet: use New").to_string())
         .appearance(SelectAppearance::Field)
-        .width(300.0)
+        .fill()
         .open(d.open)
         .on_toggle(|s: &mut App| s.toggle_library_list())
         .on_close(|s: &mut App| s.close_library_list())

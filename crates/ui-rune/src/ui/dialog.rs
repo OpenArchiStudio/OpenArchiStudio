@@ -45,7 +45,7 @@ fn choice(f: &FormState, i: usize, field: &Field, pairs: Vec<(String, String)>, 
         .label(field.name.clone())
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(240.0)
+        .fill()
         .open(f.open == Some(i))
         .on_toggle(move |s: &mut App| s.toggle_choices(i))
         .on_close(|s: &mut App| s.close_choices())

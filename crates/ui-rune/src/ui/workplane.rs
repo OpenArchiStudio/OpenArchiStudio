@@ -27,7 +27,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .label(t("Name").to_string())
         .current(Some(d.name.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(300.0)
+        .fill()
         .open(d.open)
         .on_toggle(|s: &mut App| s.toggle_work_plane_list())
         .on_close(|s: &mut App| s.close_work_plane_list())
