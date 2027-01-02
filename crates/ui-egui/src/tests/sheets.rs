@@ -79,7 +79,15 @@ fn saved_window_settings_keep_the_working_3d_view_virtual_until_an_edit_is_appli
         h.state_mut().edit_source_view(key);
         h.run();
         let short = h.get_by_value("Entire model").rect();
-        let long = h.get_by_value(name).rect();
+        // The working plan also shows the active set in the main window.
+        // Measure the selector in the settings column, even if its label
+        // is long enough to displace the edit button.
+        let long = h
+            .get_all_by_role(Role::ComboBox)
+            .filter(|n| n.value().as_deref() == Some(name))
+            .map(|n| n.rect())
+            .min_by(|a, b| (a.left() - short.left()).abs().total_cmp(&(b.left() - short.left()).abs()))
+            .expect("model view options selector");
         assert!((long.left() - short.left()).abs() < 1. && (long.right() - short.right()).abs() < 1., "{long:?} vs {short:?}");
         assert!(
             h.query_all_by_label("…").any(|n| {
