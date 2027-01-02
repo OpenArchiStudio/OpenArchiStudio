@@ -760,51 +760,70 @@ fn read(
             } else {
                 None
             };
-            // Display settings are not candidates in the search for editable
-            // placement inputs. Try their conditional geometry once, on the
-            // selected controls, and keep the original on any loss.
-            if selected.builder.asks_view_settings
+            // Bind display settings only after the editable controls are
+            // settled. When just one projection stops, retry with its saved
+            // values and keep the other live. Both attempts share one budget.
+            let requested = selected.builder.asks_view_settings;
+            if requested.contains(&true)
                 && surface_tiles.is_none()
                 && selected.attempt.stopped == [false; 2]
                 && !selected.attempt.dialog
                 && !exceeds_model(&selected.builder)
-                && let Ok(mut next) = draft(&selected.held)
             {
-                let prior = &selected.builder;
-                next.bind_view_settings = true;
-                next.size_trial = prior.size_trial;
-                next.profile_trial = prior.profile_trial;
-                next.deferred_projection = prior.deferred_projection.map(|_| false);
-                next.shared.use_limits(prior.shared.limits.clone());
-                next.defer_intersections = prior.defer_intersections;
-                next.lettering.compact = prior.lettering.compact;
-                next.require_both = true;
-                let mut notes = Vec::new();
-                if let Ok(attempt) = gdl::translate(catalog, &loaded, entry, &scripts, &mut next, &mut notes, false)
-                    && attempt.depth == selected.attempt.depth
-                    && attempt.stored == selected.attempt.stored
-                    && !attempt.dialog
-                    && !next.too_many_inputs()
-                    && next.data["view_bindings"].is_object()
-                    && ["forms", "symbols"]
-                        .iter()
-                        .all(|&key| next.data[key].as_array().map_or(0, Vec::len) >= prior.data[key].as_array().map_or(0, Vec::len))
-                {
-                    let actual = search::Found { builder: next, attempt, notes, held: selected.held.clone() };
-                    if search::complete_replay(&selected, &actual) {
-                        // Paired dimensions replace the final geometry. Never swap
-                        // a live drawing for an earlier, fixed copy of its guards.
-                        if linked.is_none() {
-                            selected = actual;
-                        } else if let Some(replacement) = pair(&actual) {
-                            linked = Some(replacement);
-                            selected = actual;
+                let mut bind = [true; 2];
+                let mut left = selected.builder.limit;
+                while left > 0 {
+                    let Ok(mut next) = draft(&selected.held) else { break };
+                    let prior = &selected.builder;
+                    next.bind_view_settings = bind;
+                    next.limit = next.limit.min(left);
+                    next.size_trial = prior.size_trial;
+                    next.profile_trial = prior.profile_trial;
+                    next.deferred_projection = prior.deferred_projection.map(|_| false);
+                    next.shared.use_limits(prior.shared.limits.clone());
+                    next.defer_intersections = prior.defer_intersections;
+                    next.lettering.compact = prior.lettering.compact;
+                    next.require_both = true;
+                    let mut notes = Vec::new();
+                    let Ok(attempt) = gdl::translate(catalog, &loaded, entry, &scripts, &mut next, &mut notes, false) else { break };
+                    if attempt.stopped.contains(&true) && requested == [true; 2] && bind == [true; 2] {
+                        // A stopped model can skip the plan and report both
+                        // as stopped. In that case try the plan on its own.
+                        bind = if attempt.stopped[0] { [false, true] } else { [true, false] };
+                        left = left.saturating_sub(next.steps);
+                        continue;
+                    }
+                    if attempt.depth == selected.attempt.depth
+                        && attempt.stored == selected.attempt.stored
+                        && !attempt.dialog
+                        && !next.too_many_inputs()
+                        && next.data["view_bindings"].is_object()
+                        && ["forms", "symbols"]
+                            .iter()
+                            .all(|&key| next.data[key].as_array().map_or(0, Vec::len) >= prior.data[key].as_array().map_or(0, Vec::len))
+                    {
+                        let actual = search::Found { builder: next, attempt, notes, held: selected.held.clone() };
+                        if search::complete_replay(&selected, &actual) {
+                            // Paired dimensions replace the final geometry. Never swap
+                            // a live drawing for an earlier, fixed copy of its guards.
+                            if linked.is_none() {
+                                selected = actual;
+                            } else if let Some(replacement) = pair(&actual) {
+                                linked = Some(replacement);
+                                selected = actual;
+                            }
                         }
                     }
+                    break;
                 }
             }
-            if selected.builder.asks_view_settings && !selected.builder.bind_view_settings {
-                issues.push("view options fixed at import for this object".into());
+            if requested.contains(&true) {
+                match selected.builder.bind_view_settings {
+                    [false, false] => issues.push("view options fixed at import for this object".into()),
+                    [false, true] => issues.push("3D view options fixed at import for this object".into()),
+                    [true, false] => issues.push("plan view options fixed at import for this object".into()),
+                    [true, true] => {}
+                }
             }
             let search::Found { mut builder, attempt, notes, held } = selected;
             for note in notes {
@@ -1860,8 +1879,9 @@ struct Builder {
     /// Coordinates and dependent values verified by the size replay.
     #[cfg(feature = "archicad")]
     driven: BTreeMap<String, Derived>,
-    asks_view_settings: bool,
-    bind_view_settings: bool,
+    /// Display controls in script order, first the model, then the plan.
+    asks_view_settings: [bool; 2],
+    bind_view_settings: [bool; 2],
     /// Those that name an attribute of the user's: the kind of each, and what the part's own number is.
     named: BTreeMap<String, (&'static str, String)>,
 }
@@ -1929,8 +1949,8 @@ impl Builder {
             size_choices: false,
             #[cfg(feature = "archicad")]
             driven: BTreeMap::new(),
-            asks_view_settings: false,
-            bind_view_settings: false,
+            asks_view_settings: [false; 2],
+            bind_view_settings: [false; 2],
             named: Default::default(),
         }
     }

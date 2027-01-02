@@ -1045,6 +1045,43 @@ fn embedded_gsm_keeps_the_two_library_globals_out_of_the_instance_and_the_varian
         let forms = if plan { "symbols" } else { "forms" };
         assert!(def[forms].as_array().unwrap().iter().any(|f| f["visible"].as_str().is_some_and(|s| s.contains(key.as_str()))));
     }
+
+    // A variable STEP cannot be reduced to an array here. Freeze just
+    // that drawing, leaving the other one's display switch independent.
+    for fixed_plan in [false, true] {
+        let body = |shape: &str, detail: &str, fixed| {
+            let extra = if fixed {
+                format!("for j = 1 to 3 step 1 + show_it\n{detail}\nnext j")
+            } else {
+                format!("if show_it then\n{detail}\nendif")
+            };
+            format!("{shape}\nok = libraryglobal('Display','Draw',show_it)\n{extra}")
+        };
+        let model = body("block a,b,zzyzx", "block a,b,0.2", !fixed_plan);
+        let plan = body("rect2 0,0,a,b", "line2 0,0,a,b", fixed_plan);
+        let part = library_part(&[(b"DRAP", &own), (b"CSD3", model.as_bytes()), (b"CSD2", plan.as_bytes())]);
+        let project = [(1, "Cabinet.gsm".into(), part.as_slice()), (2, "Display.gsm".into(), display.as_slice())];
+        let (_, objects) = openarchistudio_objects::library_assets(
+            &[],
+            &Default::default(),
+            &tables,
+            &mut options,
+            &project,
+            &mut |_, _| {},
+            LibraryWatch::new(&|| false),
+        )
+        .unwrap();
+        let (row, instances) = &objects[&key][0];
+        let def = &row["definition"];
+        let bindings = def["view_bindings"].as_object().unwrap();
+        assert_eq!(bindings.len(), 1, "{row}");
+        let (name, field) = bindings.iter().next().unwrap();
+        assert_eq!(field["plan"], !fixed_plan);
+        assert!(!instances[&42].contains_key(name));
+        let (fixed, live) = if fixed_plan { ("symbols", "forms") } else { ("forms", "symbols") };
+        assert!(!def[fixed].as_array().unwrap().is_empty());
+        assert!(def[live].as_array().unwrap().iter().any(|item| item["visible"].as_str().is_some_and(|v| v.contains(name.as_str()))));
+    }
 }
 
 #[test]

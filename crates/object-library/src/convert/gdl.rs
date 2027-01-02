@@ -2729,9 +2729,10 @@ impl Context<'_> {
                     let mut visible = "1".to_owned();
                     if !self.dialog && matches!(scope.role, "2DSC" | "3DSC") {
                         let plan = scope.role == "2DSC";
-                        self.model_option_used[usize::from(plan)] = true;
-                        b.asks_view_settings = true;
-                        if b.bind_view_settings {
+                        let view = usize::from(plan);
+                        self.model_option_used[view] = true;
+                        b.asks_view_settings[view] = true;
+                        if b.bind_view_settings[view] {
                             visible = Self::display_parameter(b, json!({"markers":markers,"plan":plan}), 1.)?;
                         }
                     }
@@ -2842,8 +2843,9 @@ impl Context<'_> {
                     }
                     let output = expr::key(b, output)?;
                     let (value, success) = if source != ViewSource::Library && matches!(value, Binding::Number(_)) {
-                        b.asks_view_settings = true;
-                        if b.bind_view_settings {
+                        let view = usize::from(scope.role == "2DSC");
+                        b.asks_view_settings[view] = true;
+                        if b.bind_view_settings[view] {
                             self.bind_option(b, scope.role, &part, &option, &output, matches!(source, ViewSource::Saved(_)))?
                         } else if source == ViewSource::Saved(false) {
                             return Binding::Number("0".into()).set(&mut b.vars, key);
@@ -3694,16 +3696,16 @@ mod tests {
             for role in ["2DSC", "3DSC", "VLSC"] {
                 let mut issues = Vec::new();
                 let mut b = Builder::new();
-                b.bind_view_settings = true;
+                b.bind_view_settings = [true; 2];
                 let mut ctx = Context::for_part(&catalog, &loaded, &mut issues, &entry, &scripts, &b);
                 ctx.run(&mut b, &entry, &scripts, role, Frame::default()).unwrap();
                 let value = |name| expr::rhs(&b, name).unwrap();
                 if role == "VLSC" {
                     assert_eq!((number(&value("ok")), number(&value("local_flag"))), (Ok(0.), Ok(0.)));
-                    assert!(!b.asks_view_settings);
+                    assert_eq!(b.asks_view_settings, [false; 2]);
                     continue;
                 }
-                assert!(b.asks_view_settings);
+                assert_eq!(b.asks_view_settings, [role == "3DSC", role == "2DSC"]);
                 assert_eq!(number(&value("ok")), Ok(1.));
                 let bindings = b.data["view_bindings"].as_object().unwrap();
                 assert_eq!(bindings.len(), 2);
@@ -3745,7 +3747,7 @@ mod tests {
         let mut ctx = Context::new(&catalog, &loaded, &mut issues);
         let mut b = Builder::new();
         b.data["name"] = json!("Panel");
-        b.bind_view_settings = true;
+        b.bind_view_settings = [true; 2];
         for role in ["3DSC", "2DSC"] {
             ctx.run(&mut b, &caller, &scripts, role, Frame::default()).unwrap();
         }
@@ -3800,13 +3802,13 @@ mod tests {
         scripts.by_role.insert("1DSC".into(), "ok = libraryglobal('Display', 'Draw', show_it)".into());
         let mut b = Builder::new();
         b.data["name"] = json!("Frame");
-        b.bind_view_settings = true;
+        b.bind_view_settings = [true; 2];
         for (role, body) in [("3DSC", "block 1,1,1"), ("2DSC", "line2 0,0,1,1")] {
             assert!(matches!(ctx.view_option(role, "Display", "Draw"), Some((Binding::Number(v), ViewSource::OtherView)) if v == "1"));
             scripts.by_role.insert(role.into(), format!("if show_it then\n{body}\nendif"));
             ctx.run(&mut b, &caller, &scripts, role, Frame::default()).unwrap();
         }
-        assert!(b.asks_view_settings);
+        assert!(b.asks_view_settings.contains(&true));
         let mut def = b.finish().unwrap();
         let _ = geometry_inputs(&mut def, "0");
         let bindings = def["view_bindings"].as_object().unwrap();
@@ -3849,7 +3851,7 @@ mod tests {
                 ctx.dialog = dialog;
                 ctx.run(&mut b, &caller, &scripts, role, Frame::default()).unwrap();
                 assert_eq!(number(&expr::rhs(&b, "depth_used").unwrap()), Ok(if dialog { 8. } else { 0.25 }));
-                assert_eq!(b.asks_view_settings, !dialog);
+                assert_eq!(b.asks_view_settings[usize::from(role == "2DSC")], !dialog);
                 assert_eq!(ctx.model_option_used[usize::from(role == "2DSC")], !dialog);
             }
         }
@@ -3883,9 +3885,9 @@ mod tests {
             ctx.run(&mut b, &caller, &scripts, role, Frame::default()).unwrap();
             assert_eq!(number(&expr::rhs(&b, "span").unwrap()), Ok(expected));
             assert_eq!(number(&expr::rhs(&b, "ok").unwrap()), Ok(success));
-            assert!(b.asks_view_settings);
+            assert_eq!(b.asks_view_settings, [role == "3DSC", role == "2DSC"]);
             let mut live = Builder::new();
-            live.bind_view_settings = true;
+            live.bind_view_settings = [true; 2];
             ctx.run(&mut live, &caller, &scripts, role, Frame::default()).unwrap();
             let flag = expr::rhs(&live, "ok").unwrap();
             let binding = &live.data["view_bindings"][&flag];
