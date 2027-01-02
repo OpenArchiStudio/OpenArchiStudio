@@ -39,9 +39,28 @@ fn implies(b: &Builder, guard: &Option<String>, required: &Option<String>) -> bo
         || b.profile_trial && guard.as_ref().is_some_and(|g| same_switch(b, g, test, 0))
 }
 
+// A section may multiply a dialog switch by a comparison with the
+// current row. Both factors must always yield zero or one, regardless
+// of the particular placement. Limit visits even for shared subexpressions.
+fn binary_switch(b: &Builder, text: &str, left: &mut usize) -> bool {
+    if *left == 0 {
+        return false;
+    }
+    *left -= 1;
+    if let Some(value) = Shared::lookup(&b.shared.list.borrow(), text) {
+        return binary_switch(b, value, left);
+    }
+    if let Some(value) = numeric(text) {
+        return value == 0. || value == 1.;
+    }
+    if let Some((a, "*", c)) = algebra::sides(text) {
+        return binary_switch(b, a, left) && binary_switch(b, c, left);
+    }
+    algebra::is_test(text) || b.data["parameters"].as_array().is_some_and(|v| v.iter().any(|p| p["name"] == text && p["kind"] == "yesno"))
+}
+
 /// CUTEND can test the switch itself where the cut explicitly tested
-/// equality to one. This is equivalent only for a proven binary input,
-/// including under the same enclosing guards.
+/// equality to one, including under the same enclosing guards.
 fn same_switch(b: &Builder, a: &str, c: &str, depth: u8) -> bool {
     if a == c {
         return true;
@@ -51,13 +70,16 @@ fn same_switch(b: &Builder, a: &str, c: &str, depth: u8) -> bool {
     }
     let (left, right) = (b.shared.formula(a), b.shared.formula(c));
     let (x, y) = (left.as_deref().unwrap_or(a), right.as_deref().unwrap_or(c));
-    let yes = |flag: &str, test: &str| {
+    let yes = |name: &str, flag: &str, test: &str| {
         let Some((l, "=", r)) = algebra::sides(test) else { return false };
-        ((l == flag && numeric(r) == Some(1.)) || (r == flag && numeric(l) == Some(1.)))
-            && b.data["parameters"].as_array().is_some_and(|v| v.iter().any(|p| p["name"] == flag && p["kind"] == "yesno"))
+        let same = |term: &str| term == name || term == flag;
+        ((same(l) && numeric(r) == Some(1.)) || (same(r) && numeric(l) == Some(1.))) && binary_switch(b, flag, &mut 32)
     };
-    if yes(x, y) || yes(y, x) {
+    if x == y || yes(a, x, y) || yes(c, y, x) {
         return true;
+    }
+    if let (Some(first), Some(second)) = (x.strip_prefix("not").and_then(algebra::inner), y.strip_prefix("not").and_then(algebra::inner)) {
+        return same_switch(b, first, second, depth + 1);
     }
     fn arms(t: &str) -> Option<(&str, &str)> {
         let parts = arguments_up_to(t.strip_prefix("and(")?.strip_suffix(')')?, 2).ok()?;
@@ -1409,4 +1431,17 @@ fn profile_rows_nested_cutend_matches_only_a_binary_input() {
     assert!(!same_switch(&b, "and(Outer,(Shown)=(1))", "and(Other,Shown)", 0));
     assert!(!same_switch(&b, "(Shown)=(0)", "Shown", 0));
     assert!(!same_switch(&b, "(Code)=(1)", "Code", 0));
+    b.shared.on = true;
+    let selected = b.shared.named("(Shown)*((Code)=(2))".into(), 0).unwrap();
+    let explicit = format!("({selected})=(1)");
+    assert!(same_switch(&b, &selected, &explicit, 0));
+    assert!(same_switch(&b, &format!("not({explicit})"), &format!("not({selected})"), 0));
+    assert!(!same_switch(&b, "(Shown)*(Code)", "((Shown)*(Code))=(1)", 0));
+    assert!(!same_switch(&b, "(Shown)+(Shown)", "((Shown)+(Shown))=(1)", 0));
+    assert!(!binary_switch(&b, &selected, &mut 2));
+    b.profile_trial = true;
+    let mut cut = Cut::new(&mut b, Vec::new()).unwrap();
+    cut.only = Some(format!("and(Outer,{explicit})"));
+    b.guard = Some(format!("and(Outer,{selected})"));
+    cut.end(&mut b).unwrap();
 }
