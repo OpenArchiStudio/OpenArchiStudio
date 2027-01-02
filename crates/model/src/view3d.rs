@@ -1846,6 +1846,13 @@ fn curtain_solids(out: &mut Vec<Solid>, m: &Model, id: Id, w: &crate::model::Wal
         if mode == PartDetail::Hidden {
             continue;
         }
+        if mode == PartDetail::Axis {
+            // The same display wire convention as framing systems. These
+            // strokes neither cap a section nor carry the profile material.
+            let tris = l.frame_axes(piece).into_iter().flat_map(|[a, b]| rod_triangles(a, b, 1.)).collect();
+            parts::sheet(out, id, (color, MULLION), tris, 0);
+            continue;
+        }
         let [along, up, across] = piece.centre;
         let [da, dz, dc] = piece.size.map(|x| x / 2.0);
         let ax = f.axes(along, p.turn);

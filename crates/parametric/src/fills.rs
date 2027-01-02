@@ -498,7 +498,7 @@ pub fn reach(base: P2, u: P2, lo: P2, hi: P2) -> Option<(f64, f64)> {
 
 /// Where the line through `base` along unit `u` (`n` square to it) is inside `rings`, as runs along it from `base`: it
 /// crosses a ring's edge where the edge's ends lie on either side, and between each two crossings it's in or out by turns.
-fn spans(rings: &[Vec<P2>], base: P2, u: P2, n: P2) -> Vec<(f64, f64)> {
+pub fn spans(rings: &[Vec<P2>], base: P2, u: P2, n: P2) -> Vec<(f64, f64)> {
     #[cfg(any(test, feature = "oracles"))]
     done(rings.iter().map(Vec::len).sum());
     let mut ts: Vec<f64> = Vec::new();

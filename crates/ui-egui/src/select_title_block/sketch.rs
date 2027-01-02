@@ -341,6 +341,7 @@ fn detail_text(value: PartDetail) -> &'static str {
         PartDetail::Full => msg!("Full detail"),
         PartDetail::Simplified => msg!("Simplified"),
         PartDetail::Schematic => msg!("Schematic"),
+        PartDetail::Axis => msg!("Axes only"),
         PartDetail::Hidden => "Hide",
     }
 }
@@ -373,6 +374,11 @@ fn detail_button(ui: &mut Ui, current: &mut PartDetail, value: PartDetail, panel
                 p.line_segment([at(-8., 0.), at(8., 0.)], line);
             }
         }
+        PartDetail::Axis => {
+            for (a, b) in [(-10., -4.), (-1., 1.), (4., 10.)] {
+                p.line_segment([at(0., a), at(0., b)], line);
+            }
+        }
         _ => {
             p.rect(Rect::from_two_pos(at(-w, -8.), at(w, 8.)), 0., Color32::TRANSPARENT, line, egui::StrokeKind::Inside);
             if value == PartDetail::Full {
@@ -401,7 +407,10 @@ pub(super) fn parts(ui: &mut Ui, parts: &mut openarchistudio_core::model_options
                         if ui.checkbox(&mut on, t(name)).changed() {
                             *value = if on { Full } else { Hidden };
                         }
-                        for option in [Full, Simplified, Schematic, Hidden] {
+                        for option in [Full, Simplified, Schematic, Axis, Hidden] {
+                            if option == Axis && panel {
+                                continue;
+                            }
                             detail_button(ui, value, option, panel);
                         }
                     });
@@ -418,7 +427,14 @@ pub(super) fn parts(ui: &mut Ui, parts: &mut openarchistudio_core::model_options
                         }
                     }
                 }
-                if c.frames != Hidden {
+                if c.frames == Axis {
+                    for x in [12., 46., 80., 114.] {
+                        p.path(&[[x, 7.], [x, 56.]], p.guide);
+                    }
+                    for y in [9., 35., 54.] {
+                        p.path(&[[10., y], [116., y]], p.guide);
+                    }
+                } else if c.frames != Hidden {
                     let w = if c.frames == Full { 2. } else { 0.8 };
                     for x in [12., 46., 80., 114.] {
                         p.rect([x - w, 7.], [x + w, 56.], p.fill);

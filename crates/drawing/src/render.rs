@@ -1628,20 +1628,48 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
             *dash = k.pattern(paper);
         }
     };
+    let frame_axes = |piece: curtain::Piece, p: &curtain::Part| {
+        let [along, _, _] = piece.centre;
+        let normal = f.axes(along, p.turn)[1];
+        let across = P2(normal[0], normal[1]).unit() * (piece.size[2] * 0.5);
+        l.frame_axes(piece).into_iter().filter_map(move |[a, b]| {
+            let (start, end) = (P2(a[0], a[1]), P2(b[0], b[1]));
+            if (seen && start.dist(end) > 1e-6) || (b[2] - a[2]).abs() < 1e-6 {
+                return Some([start, end]);
+            }
+            // A post seen end-on reads as a single stroke across its
+            // depth. On a leaning wall centre it at the actual cut.
+            let t = if seen { 0. } else { (range.cut - a[2]) / (b[2] - a[2]) };
+            if !(0.0..=1.0).contains(&t) {
+                return None;
+            }
+            let at = start + (end - start) * t;
+            Some([at - across, at + across])
+        })
+    };
     d.owner = Some(id);
     if seen {
         let mut places = std::collections::HashSet::new();
+        let mut first =
+            |kind, r: &[P2]| places.insert((kind, r.iter().map(|q| ((q.0 * 10.) as i64, (q.1 * 10.) as i64)).collect::<Vec<_>>()));
         d.part(Part::Projection);
         for piece in l.pieces() {
             let Some(p) = l.parts.get(piece.first) else { continue };
             let Some(s) = l.shapes.get(p.shape as usize).filter(|s| visible(s.kind)) else { continue };
             let whole_part = curtain::Part { centre: piece.centre, ..*p };
             if span(&whole_part, piece.size).1 <= range.cut {
+                if members.detail(s.kind) == PartDetail::Axis {
+                    for line in frame_axes(piece, p) {
+                        if first(s.kind, &line) {
+                            ink(d, &line, s.kind, false, false);
+                        }
+                    }
+                    continue;
+                }
                 // One piece, however many parts: no joint where a mullion runs on.
                 let whole = curtain::Part { centre: piece.centre, ..*p };
                 let r = if s.plan.is_some() { ring(p, s) } else { ring(&whole, &curtain::Shape { size: piece.size, ..s.clone() }) };
-                let key = (s.kind, r.iter().map(|q| ((q.0 * 10.0) as i64, (q.1 * 10.0) as i64)).collect::<Vec<_>>());
-                if places.insert(key) {
+                if first(s.kind, &r) {
                     ink(d, &r, s.kind, false, true);
                 }
             }
@@ -1665,6 +1693,21 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         } else {
             ink(d, &ring(p, s), PartKind::Panel, true, true);
         }
+    }
+    if members.frames == PartDetail::Axis && visible(PartKind::Mullion) {
+        for piece in l.pieces() {
+            let Some(p) = l.parts.get(piece.first) else { continue };
+            if l.shapes.get(p.shape as usize).is_none_or(|s| s.kind != PartKind::Mullion) {
+                continue;
+            }
+            let (lo, hi) = span(&curtain::Part { centre: piece.centre, ..*p }, piece.size);
+            if lo <= range.cut && range.cut < hi {
+                for line in frame_axes(piece, p) {
+                    ink(d, &line, PartKind::Mullion, true, false);
+                }
+            }
+        }
+        return;
     }
     for p in &l.parts {
         let Some(s) = l.shapes.get(p.shape as usize).filter(|s| s.kind == PartKind::Mullion && visible(s.kind) && crossing(p, s)) else {

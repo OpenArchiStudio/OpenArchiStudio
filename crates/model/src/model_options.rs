@@ -185,6 +185,9 @@ impl Book {
             if key.is_nil() || set.name.encode_utf16().count() > 512 || set.libraries.len() > 512 {
                 return Err("invalid model view combination".into());
             }
+            if set.parts.curtain.panels == PartDetail::Axis || set.parts.railing.detail == PartDetail::Axis {
+                return Err("only curtain frames have an axis-only display".into());
+            }
             for lib in &set.libraries {
                 if [&lib.name, &lib.title, &lib.guid, &lib.revision].into_iter().any(|v| v.encode_utf16().count() > 512)
                     || lib.fields.len() > 8192

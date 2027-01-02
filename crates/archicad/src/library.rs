@@ -77,10 +77,7 @@ fn component_options(v: Data<'_>, count_at: usize, mut partial: impl FnMut(&str)
     if data.short(0) == Ok(1) {
         let mut detail = |at, frame| match data.int(at) {
             Ok(0) => PartDetail::Hidden,
-            Ok(1) if frame => {
-                partial("axis-only curtain frames shown schematically");
-                PartDetail::Schematic
-            }
+            Ok(1) if frame => PartDetail::Axis,
             Ok(2) => PartDetail::Schematic,
             Ok(3) => PartDetail::Simplified,
             Ok(4) => PartDetail::Full,

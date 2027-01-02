@@ -18,6 +18,8 @@ pub enum PartDetail {
     Full,
     Simplified,
     Schematic,
+    /// Centre lines of curtain frames.
+    Axis,
     Hidden,
 }
 

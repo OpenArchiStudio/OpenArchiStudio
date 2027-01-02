@@ -1072,6 +1072,8 @@ fn model_options_curtain_members_follow_the_view_in_plan_and_in_the_scene() {
     let m = s.model_mut();
     let plan_visible = |m: &Model| plan(m, 100000, 700, 400).owners.contains(&Some(id));
     let model_count = |m: &Model| view3d::parts::for_view(m, None, 0, &|| false).unwrap().iter().filter(|s| s.owner() == id).count();
+    let geometry = |m: &Model| view3d::solids(m).into_iter().filter(|s| s.owner() == id).flat_map(|s| s.triangles()).collect::<Vec<_>>();
+    let physical = geometry(m);
     let full = model_count(m);
     assert!(full > 0 && plan_visible(m));
     let key = Guid::from_u128(81);
@@ -1087,6 +1089,28 @@ fn model_options_curtain_members_follow_the_view_in_plan_and_in_the_scene() {
     m.model_options.sets.get_mut(&key).unwrap().parts.curtain.panels = PartDetail::Simplified;
     let panels = model_count(m);
     assert!(panels > 0 && panels < full && plan_visible(m));
+    let parts = &mut m.model_options.sets.get_mut(&key).unwrap().parts.curtain;
+    parts.frames = PartDetail::Axis;
+    parts.panels = PartDetail::Hidden;
+    m.model_options.validate().unwrap();
+    let axes = view3d::parts::for_view(m, None, 0, &|| false).unwrap();
+    let frames: Vec<_> = axes.iter().filter(|s| s.owner() == id).collect();
+    assert_eq!(frames.len(), full - panels);
+    for frame in frames {
+        assert!(matches!(frame, view3d::Solid::Mesh { cut: false, .. }));
+        let (lo, hi) = view3d::tri_box(&frame.triangles());
+        assert_eq!(hi[1] - lo[1], 2., "the stroke has no frame profile");
+    }
+    let drawing = plan(m, 100000, 700, 400);
+    let mut strokes = 0;
+    for (owner, line) in drawing.owners.iter().zip(&drawing.prims) {
+        if *owner == Some(id) {
+            assert!(matches!(line, Prim::Line {pts,closed:false,..} if pts.len()==2));
+            strokes += 1;
+        }
+    }
+    assert!(strokes > 0);
+    assert_eq!(geometry(m), physical);
     m.model_options.model = None;
     assert_eq!(model_count(m), full);
 }

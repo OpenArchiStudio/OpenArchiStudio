@@ -763,6 +763,44 @@ pub struct Piece {
 }
 
 impl Layout {
+    /// The centre line of a visible run of mullions, in model coordinates.
+    /// A cut profile can leave separate stretches on either side of a hole.
+    pub fn frame_axes(&self, piece: Piece) -> Vec<[[f64; 3]; 2]> {
+        let Some(p) = self.parts.get(piece.first) else { return Vec::new() };
+        let Some(s) = self.shapes.get(p.shape as usize).filter(|s| s.kind == PartKind::Mullion) else { return Vec::new() };
+        let [along, up, across] = piece.centre;
+        let origin = self.surface.at(along, up, across);
+        let [x, _, z] = self.surface.axes(along, p.turn);
+        let world = |q: P2| std::array::from_fn(|k| origin[k] + x[k] * q.0 + z[k] * q.1);
+        if s.face.is_some()
+            && let Some((outline, holes)) = self.face_of(p)
+        {
+            // On a rotated grid or a sloping border the bounding box no
+            // longer gives the direction. Follow the longest face edge.
+            let Some(u) =
+                geom::ring_edges(&outline).map(|(a, b)| b - a).max_by(|a, b| a.dot(*a).total_cmp(&b.dot(*b))).filter(|v| v.length() > SAME)
+            else {
+                return Vec::new();
+            };
+            let u = u.unit();
+            let n = u.perp();
+            let (lo, hi) = outline.iter().map(|q| q.dot(n)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+            let centre = P2(along, up);
+            let offset = n * ((lo + hi) / 2. - centre.dot(n));
+            let rings: Vec<_> = std::iter::once(outline).chain(holes).collect();
+            return crate::fills::spans(&rings, centre + offset, u, n)
+                .into_iter()
+                .filter(|(a, b)| b - a > SAME)
+                .map(|(a, b)| [a, b].map(|t| world(offset + u * t)))
+                .collect();
+        }
+        let end = if matches!(p.address, Address::Horizontal { .. }) { P2(piece.size[0] / 2., 0.) } else { P2(0., piece.size[1] / 2.) };
+        if end.length() <= SAME {
+            return Vec::new();
+        }
+        vec![[world(end * -1.), world(end)]]
+    }
+
     /// What a drawing or the 3D scene draws of this wall, in the order of its parts.
     pub fn pieces(&self) -> Vec<Piece> {
         let mut out: Vec<Piece> = Vec::with_capacity(self.parts.len());

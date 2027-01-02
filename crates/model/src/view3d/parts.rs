@@ -39,7 +39,7 @@ pub(super) fn solids(m: &Model, elements: &[(Id, &Element)], index: Option<&wall
     make_solids(m, elements, index, &mut crate::component_geometry::Components::new(m), true, parts)
 }
 
-fn sheet(out: &mut Vec<Solid>, owner: Id, (color, tex): (Rgb, u32), tris: Vec<[P3; 3]>, part: u32) {
+pub(super) fn sheet(out: &mut Vec<Solid>, owner: Id, (color, tex): (Rgb, u32), tris: Vec<[P3; 3]>, part: u32) {
     if !tris.is_empty() {
         out.push(Solid::Mesh { owner, color, tex, tris, caps: 0, round: false, shared: false, cut: false, vis: 0, part });
     }

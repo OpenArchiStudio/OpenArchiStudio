@@ -837,13 +837,15 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     // with the active combination or discard its library settings.
     let table_count = globals.len();
     let stair_version = 161 - 89 + 18;
+    db.objects.get_mut(&key(55)).unwrap().1[161 - 89 + 2] = 1;
     db.objects.get_mut(&key(55)).unwrap().1[stair_version] = 9;
     let mut issues = Vec::new();
     let (other, tables) = super::library::model_globals(&db, &progress, |id, why| issues.push((id, why.to_owned()))).unwrap();
     assert_eq!(issues, [(saved, "unsupported stair component settings".to_owned())]);
     let recovered = other.model_parts(Some(super::native_guid(saved)));
     assert_eq!(recovered.stair, Default::default());
-    assert_eq!(recovered.curtain, plan.curtain);
+    assert_eq!(recovered.curtain.frames, PartDetail::Axis);
+    assert_eq!(recovered.curtain.panels, plan.curtain.panels);
     assert_eq!(recovered.railing, plan.railing);
     assert_eq!(tables.len(), table_count);
     db.objects.get_mut(&key(55)).unwrap().1[stair_version] = 3;
