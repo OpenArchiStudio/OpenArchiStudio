@@ -129,7 +129,30 @@ fn boundary_snap(f: &crate::model::Floor, q: crate::geom::P2) -> Option<crate::m
     Some(crate::model::WitnessAttachment::Boundary { line, end, vertex, adjacent, projection: None })
 }
 
+/// Station in the drawing, independent of movement towards the viewer.
+/// A folded or sloping slab has no single horizontal silhouette edge.
+fn slab_station(f: &crate::model::Floor, axis: crate::geom::P2) -> Option<f64> {
+    if f.slope != 0. || !f.shape.is_empty() || (axis.dot(axis) - 1.).abs() >= 1e-8 {
+        return None;
+    }
+    let (lo, hi) = f.boundary.iter().map(|&q| axis.dot(q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(s), hi.max(s)));
+    (hi - lo > 0.001).then_some((lo + hi) * 0.5)
+}
+
 impl HostGeometry {
+    pub fn slab_midpoint(&self, f: &crate::model::Floor, axis: crate::geom::P2, p: P3) -> Option<crate::model::WitnessAttachment> {
+        let station = slab_station(f, axis)?;
+        if (station - axis.dot(crate::geom::P2(p[0], p[1]))).abs() >= 0.001 {
+            return None;
+        }
+        let top = match self.bounds.map(|q| (q[2] - p[2]).abs() < 0.001) {
+            [true, false] => false,
+            [false, true] => true,
+            _ => return None,
+        };
+        Some(crate::model::WitnessAttachment::SlabMidpoint { axis, station, top })
+    }
+
     // Voids have no visible solid. A dimension can still refer to the
     // opening itself, including an arch without a frame or door leaf.
     pub(crate) fn without_solid(m: &Model, e: &Element) -> Option<Self> {
@@ -227,6 +250,18 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
             let point = chain.origins[i];
             let mut delta = extent_delta(point, a.bounds, h.bounds);
             match a.attachment {
+                Some(WitnessAttachment::SlabMidpoint { axis, station, top }) => {
+                    let Some(now) = m.elements.get(k).and_then(|e| match e {
+                        Element::Floor(f) => slab_station(f, axis),
+                        _ => None,
+                    }) else {
+                        chain.detached = true;
+                        continue;
+                    };
+                    let along = axis * (now - station);
+                    let side = usize::from(top);
+                    delta = [along.0, along.1, h.bounds[side][2] - a.bounds[side][2]];
+                }
                 Some(pick @ (WitnessAttachment::WallVertex { point: before, .. } | WitnessAttachment::WallEnd { point: before, .. })) => {
                     let Some(q) = m.wall(k).and_then(|wall| match pick {
                         WitnessAttachment::WallVertex { key, .. } => wall.plan_vertex(key),

@@ -707,6 +707,19 @@ mod chain {
             panic!("missing corner");
         };
         *projection = Some(P2(1., 0.));
+        let Some(Element::Floor(f)) = m.elements.get(slab) else { panic!() };
+        let mut middle = projected.clone();
+        let host = &boxes[&slab];
+        let z = host.bounds[0][2];
+        let p = [500., -100., z];
+        let chain = middle.chain.as_mut().unwrap();
+        chain.source = Guid::new();
+        chain.witnesses = [Guid::new(), Guid::new()];
+        chain.origins[1] = p;
+        chain.anchors[1].as_mut().unwrap().attachment = Some(host.slab_midpoint(f, P2(1., 0.), p).unwrap());
+        assert!(host.slab_midpoint(f, P2(1., 0.), [400., -100., z]).is_none());
+        middle.refs[1].at[0] = 500.;
+        let middle = m.insert(Element::Dimension3D(middle));
         let projected = m.insert(Element::Dimension3D(projected));
         let (mut saved, warnings) = Model::read(&m.to_json().unwrap()).unwrap();
         assert!(warnings.is_empty());
@@ -738,6 +751,16 @@ mod chain {
         assert!(visible(&saved, neighbour));
         assert_eq!(saved.elements.get(measured), m.elements.get(measured));
         assert!(visible(&m, measured));
+        let Some(Element::Floor(f)) = saved.elements.get_mut(slab) else { panic!() };
+        for q in &mut f.boundary {
+            q.0 *= 1.5;
+            q.1 += 250.;
+        }
+        f.sketch = lines_of(&f.boundary, &[]);
+        saved.sync_library();
+        let Some(Element::Dimension3D(d)) = saved.elements.get(middle) else { panic!() };
+        let live = resolved(&saved, d, &current_bounds(&saved, std::iter::once(d)));
+        assert_eq!(live.chain.unwrap().origins[1], [750., -100., z]);
     }
 
     #[test]

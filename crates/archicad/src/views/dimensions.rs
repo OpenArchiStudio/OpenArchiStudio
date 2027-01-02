@@ -13,14 +13,34 @@ use openarchistudio_core::{
 const STANDARD: Id = 0xd8bc931c56d42a4ba06292c3133b5afa;
 const OWNER: Id = 0xd590d08f4fb9ad4a8b5de5409c90bf4f;
 
+// Special points on a line are signed. Keep the same bit pattern in
+// a vertex table unsigned, since it can be a valid corner identity.
+pub(super) fn line_pick(w: Data<'_>) -> Option<i32> {
+    if w.0.len() != 345 || w.bytes(198, 4).ok()? != [1, 0, 1, 0] || w.short(206).ok()? != 135 {
+        return None;
+    }
+    Some(w.int(202).ok()? as i32)
+}
+
 /// Wall end numbers run in source order. The native wall can run in
 /// the other direction to keep its exterior on the left.
 pub(super) fn plan_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3], reversed: Option<bool>) -> Option<WitnessAttachment> {
     if let Some(Element::Wall(wall)) = m.elements.get(id) {
         let agrees = |q: P2| q.dist(P2(origin[0], origin[1])) < 0.001;
         let native_end = |end: End| reversed.map(|rev| if rev { end.other() } else { end });
-        if w.0.len() == 345 && w.bytes(198, 4).ok()? == [1, 0, 1, 0] && w.short(206).ok()? == 135 && wall.plan_profile.is_empty() {
-            let end = native_end(match w.int(202).ok()? {
+        if wall.plan_profile.is_empty()
+            && let Some(pick) = line_pick(w)
+        {
+            if pick == -4 && wall.arc == 0. {
+                let mut faces = [Face::Left, Face::Right].into_iter().filter_map(|face| {
+                    let (a, b) = m.reference_line(&Reference::line(id, face)).ok()?;
+                    let point = (a + b) * 0.5;
+                    agrees(point).then_some(WitnessAttachment::Reference { face, end: None, point })
+                });
+                let selected = faces.next()?;
+                return faces.next().is_none().then_some(selected);
+            }
+            let end = native_end(match pick {
                 1 => End::Start,
                 2 => End::End,
                 _ => return None,
@@ -243,6 +263,14 @@ fn plan_corners_keep_their_wall_through_split_mirror_and_reopen() {
     let mut pick = hosts[&axis].anchor(m, line, tip);
     assert!(plan_point(m, line, Data(&row), tip, Some(false)).is_none());
     pick.attachment = Some(plan_point(m, line, Data(&row), tip, Some(true)).unwrap());
+    row[202..206].copy_from_slice(&(-4i32).to_le_bytes());
+    let (a, b) = m.reference_line(&Reference::line(line, Face::Right)).unwrap();
+    let mid = (a + b) * 0.5;
+    assert!(matches!(
+        plan_point(m, line, Data(&row), [mid.0, mid.1, 0.], Some(true)),
+        Some(WitnessAttachment::Reference { face: Face::Right, end: None, .. })
+    ));
+    assert!(plan_point(m, line, Data(&row), tip, Some(true)).is_none());
     let dim = serde_json::from_value(json!({
         "view":m.guid(m.levels()[0].0),"type":m.dimension_type_for_new(DimKind::Aligned),
         "refs":[{"at":[0,600,0]},{"at":[4000,600,0]}],"at":[0,600,0],

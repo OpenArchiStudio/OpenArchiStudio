@@ -1991,7 +1991,15 @@ impl Project<'_> {
                                 point = [corner.0, corner.1, point[2]];
                             }
                         }
-                        let mut anchor = boxes.get(&m.elements.id(g)?)?.anchor(m, g, point);
+                        let host = boxes.get(&m.elements.id(g)?)?;
+                        let mut anchor = host.anchor(m, g, point);
+                        if let Some(p) = plane
+                            && let Some(Element::Floor(f)) = m.elements.get(g)
+                            && dimensions::line_pick(db.get([first, last][i])) == Some(-4)
+                            && let Some(pick) = host.slab_midpoint(f, P2(p.right[0], p.right[1]), point)
+                        {
+                            anchor.attachment = Some(pick);
+                        }
                         if anchor.attachment.is_none() && db.is(key, "database") {
                             let wall = match m.elements.get(g) {
                                 Some(Element::Door(o) | Element::Window(o)) => o.host,
