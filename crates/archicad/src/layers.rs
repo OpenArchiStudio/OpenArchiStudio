@@ -35,7 +35,10 @@ fn window_source(db: &Records, kind: usize, frame_kind: usize) -> Option<Data<'_
         return None;
     }
     let source = db.one(state, "view-source").ok()?;
-    if db.link(source, "window-state").ok()? != id || !db.many(source, "saved-view").is_empty() {
+    if db.link(source, "window-state").ok()? != id
+        || !db.many(source, "saved-view").is_empty()
+        || !db.many(source, "navigator-clone").is_empty()
+    {
         return None;
     }
     Some(source)
@@ -250,7 +253,13 @@ impl Project<'_> {
                     let settings = db.one(v, "view-layers")?;
                     let options = db.one(settings, "view-options")?;
                     let view = db.one(options, "view-source")?;
-                    let owner = db.link(view, "saved-view").ok().map(native_guid);
+                    let owner = navigator::view_link(db, view)
+                        .ok()
+                        .filter(|&node| {
+                            !db.is(node, "navigator-clone")
+                                || navigator::options(db, node).is_ok_and(|active| std::ptr::eq(active.0, options.0))
+                        })
+                        .map(native_guid);
                     if owner.is_none() {
                         // A report window points to a scheme through its database.
                         // Match the scheme's internal ID, independent of title or row order.

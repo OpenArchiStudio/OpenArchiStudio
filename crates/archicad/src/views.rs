@@ -285,8 +285,7 @@ fn structure_display_recognises_versioned_values_and_rejects_bad_headers() {
 }
 
 fn saved_projection<'a>(db: &'a Records, id: Id) -> Result<Data<'a>> {
-    let source = db.one(db.get(id), "view-source")?;
-    let options = db.one(source, "view-options")?;
+    let options = navigator::options(db, id)?;
     db.one(options, "view-projection")
 }
 
@@ -769,8 +768,8 @@ fn drawing_position_follows_polygon_title_and_font_tables() {
 fn read(db: &Records, id: Id, folder: &str) -> Result<(SourceView, Option<i32>, Id)> {
     let node = db.get(id);
     let source = db.one(node, "view-source")?;
-    let options = db.one(source, "view-options")?;
-    let mut name = node.text(63)?;
+    let options = navigator::options(db, id)?;
+    let mut name = if db.is(id, "navigator-clone") { node.text(65 + 2 * node.int(58)?)? } else { node.text(63)? };
     let mut code = String::new();
     let mut level = None;
     let (kind, base) =
@@ -2006,14 +2005,12 @@ impl Project<'_> {
         let mut seen = HashSet::new();
         let mut folders = Vec::new();
         let mut sources = Vec::new();
-        let mut labels = HashSet::new();
-        for group in db.ids("view-folder").iter().copied().map(Some).chain([None]) {
-            let (folder, ids) = match group {
-                Some(g) => {
-                    let v = db.get(g);
-                    (v.text(65).unwrap_or_default(), db.many(v, "saved-view"))
-                }
-                None => (String::new(), db.ids("saved-view").to_vec()),
+        let mut labels = HashMap::<_, HashSet<String>>::new();
+        let groups = navigator::groups(db, self.progress, &mut self.report)?;
+        for group in groups.into_iter().map(Some).chain([None]) {
+            let (key, folder, ids) = match group {
+                Some(g) => (Some((g.id, g.owner)), g.name, g.views),
+                None => (None, String::new(), navigator::views(db).collect()),
             };
             let mut rows = Vec::new();
             for id in ids {
@@ -2138,7 +2135,7 @@ impl Project<'_> {
                     g.sun.azimuth = azimuth.rem_euclid(360.);
                     g.sun.altitude = altitude.clamp(0.1, 90.);
                 }
-                if let Ok(options) = db.one(db.get(id), "view-source").and_then(|v| db.one(v, "view-options")) {
+                if let Ok(options) = navigator::options(db, id) {
                     if level.is_some() {
                         apply_floor_cut(db, options, self.session.model_mut(), id, &mut self.report);
                     }
@@ -2166,8 +2163,7 @@ impl Project<'_> {
                 // Store the initial screen position on the live view only.
                 // Keep the source bounds and every placed drawing's independent clip.
                 if (level.is_some() || matches!(data.kind.as_str(), "section-source" | "elevation-source"))
-                    && let Ok(record) =
-                        db.one(db.get(id), "view-source").and_then(|v| db.one(v, "view-options")).and_then(|v| db.one(v, "view-zoom"))
+                    && let Ok(record) = navigator::options(db, id).and_then(|v| db.one(v, "view-zoom"))
                 {
                     let views = std::iter::once(&data.id).chain(self.section_steps.get(&data.id).into_iter().flatten());
                     let m = self.session.model_mut();
@@ -2185,14 +2181,24 @@ impl Project<'_> {
                 }
                 sources.push(data);
             }
-            if !rows.is_empty() && !folder.trim().is_empty() {
-                let name = paper::folder_label(&folder, |candidate| labels.contains(candidate));
+            if let Some((id, owner)) = key {
+                let taken = labels.entry(owner).or_default();
+                let name = paper::folder_label(&folder, |candidate| taken.contains(candidate));
                 let mut group = Folder::new(&name);
-                labels.insert(name);
+                taken.insert(name);
+                group.guid = native_guid(id);
                 group.items = rows;
-                folders.push(group);
+                folders.push((id, owner, group));
             }
         }
+        let mut nested = HashMap::<_, Vec<Folder>>::new();
+        for (id, owner, mut group) in folders.into_iter().rev() {
+            group.folders = nested.remove(&Some(id)).unwrap_or_default();
+            group.folders.reverse();
+            nested.entry(owner).or_default().push(group);
+        }
+        let mut folders = nested.remove(&None).unwrap_or_default();
+        folders.reverse();
         let m = self.session.model_mut();
         // The additional parallel frames share the original section's
         // dimension owners, even after the import session is closed.

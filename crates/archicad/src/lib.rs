@@ -19,6 +19,7 @@ mod categories;
 mod classifications;
 mod columns;
 mod curtain_walls;
+mod navigator;
 mod objects;
 mod openings;
 mod overrides;

@@ -291,6 +291,15 @@ pub(super) fn role(id: Id) -> Option<&'static str> {
         0x21e5a0f63b44da4eb20a7160cbe09115 => "plan-database",
         0x623bfe0d0da5434fb05cc99ed9f5aeed => "schedule-db",
         0x0a5253b81fb0b440ad9c8e855cb09a72 => "saved-view",
+        0xf17d96895dd4784092789b637f992e7b => "navigator-clone",
+        0x52d0f4ad0649594ca4f800f201bd2c46
+        | 0xea44c1bf29bfed4e84aea176d97b815e
+        | 0x8dadd69cbebd604baa1d1ae5697ece6e
+        | 0x26383dd93144f5438797414e88ac85a6
+        | 0x89e4f369fd89b242a0e77bc7843adbfb
+        | 0xb6d3bb9388dfe54ca66453efbb9da4ac
+        | 0x9f673b3df4ec6848a3d0f15befc2c914
+        | 0xb1b2cb9f99e3894e9484659bb92c5648 => "project-map-folder",
         0xb5c95d947a054447be31aeafc88d4820 => "view-folder",
         0x918a8d050b97e54eb8082c7aaae75328 => "view-source",
         0x00651dd336c2ef469d1904273dd684fd => "view-options",

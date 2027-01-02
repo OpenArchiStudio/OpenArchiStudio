@@ -7,16 +7,18 @@ use openarchistudio_core::{
     publish::{Entry, Folder, Link, Member, PublishSet, Selection},
 };
 
-const ORDER: [u8; 16] = 0xbb8f78336c8e8d4aa816705f8d1ce5c6u128.to_be_bytes();
-
 fn folder(db: &Records, v: Data<'_>) -> Result<Link> {
-    if let Ok(id) = db.link(v, "subset") {
-        let row = db.get(id);
-        return Ok(Link::Folder { source: Some(native_guid(id)), code: row.text(58)?, name: row.text(65 + 2 * row.int(58)?)? });
-    }
     for kind in ["view-folder", "book"] {
         if let Ok(id) = db.link(v, kind) {
             return Ok(Link::Folder { source: Some(native_guid(id)), code: String::new(), name: db.get(id).text(65)? });
+        }
+    }
+    for kind in ["subset", "navigator-set", "navigator-clone"] {
+        if let Ok(id) = db.link(v, kind)
+            && navigator::parent(v) != Some(id)
+        {
+            let (code, name) = navigator::label(db, id)?;
+            return Ok(Link::Folder { source: Some(native_guid(id)), code, name });
         }
     }
     Ok(Link::Folder { source: None, code: String::new(), name: String::new() })
@@ -36,26 +38,30 @@ fn selection(db: &Records, root: Data<'_>, progress: &Progress) -> Result<Select
         let key = native_guid(id);
         let source = if let Ok(source) = db.link(v, "saved-view") {
             source
+        } else if let Ok(source) = db.link(v, "navigator-clone")
+            && !navigator::clone_folder(db, source)
+        {
+            source
         } else if let Ok(node) = db.one(v, "layout-node") {
             let link = db.one(node, "layout-link")?;
             db.link(db.one(link, "layout-info")?, "layout")?
         } else {
-            // The order marker also precedes a leaf's parent reference.
             // The order list is authoritative. AC30 can link all nested
             // leaves here as well. Check reachability after visiting them.
-            let at = v.0.windows(16).position(|s| s == ORDER).ok_or("missing publisher order")? + 16;
-            let n = v.int(at)?;
-            require(n <= v.0.len().saturating_sub(at + 4) / 16 && n <= db.ids("publisher-item").len(), "publisher sequence length")?;
+            let link = folder(db, v)?;
             let children = db.many(v, "publisher-item");
             let mut expected: HashSet<_> = children.into_iter().filter(|k| !seen.contains(k)).collect();
-            require(n <= expected.len(), "publisher member count")?;
-            for i in (0..n).rev() {
-                let child = v.id(at + 4 + 16 * i)?;
+            let order = match navigator::children(v, expected.len())? {
+                Some(order) => order,
+                None if expected.is_empty() && matches!(link, Link::Folder { source: Some(_), .. }) => Vec::new(),
+                None => return Err("missing publisher order".into()),
+            };
+            for child in order.into_iter().rev() {
                 require(expected.remove(&child), "unexpected publisher member")?;
                 pending.push((child, Some(key)));
             }
             referenced.extend(expected);
-            tree.items.push(Member { id: key, parent, link: folder(db, v)? });
+            tree.items.push(Member { id: key, parent, link });
             continue;
         };
         tree.items.push(Member { id: key, parent, link: Link::View { target: native_guid(source) } });
@@ -71,10 +77,14 @@ impl Project<'_> {
             self.progress.check()?;
             let root = db.get(id);
             let Ok(properties) = db.one(root, "publisher-name") else { continue };
-            let mut read = || -> Result<()> {
+            let mut read = || -> Result<bool> {
                 let name = properties.text(63)?;
                 let tree = selection(db, root, self.progress)?;
-                let set = PrintSet { views: tree.views(&self.session.model, None)? };
+                // Preserve unresolved view identities so remaining branches
+                // can still be selected. Never offer an incomplete PDF.
+                let views = tree.views(&self.session.model, None);
+                let complete = views.is_ok();
+                let set = PrintSet { views: views.unwrap_or_default() };
                 set.check(&name)?;
                 let m = self.session.model_mut();
                 require(!m.print_sets.contains_key(&name) && !m.publish_sets.contains_key(&name), "duplicated publishing set")?;
@@ -102,10 +112,11 @@ impl Project<'_> {
                     m.print_sets.insert(name.clone(), set);
                 }
                 m.publish_sets.insert(name, publish);
-                Ok(())
+                Ok(complete)
             };
             match read() {
-                Ok(()) => self.report.partial(id, "ordered publishing selection, portable PDF defaults without destination"),
+                Ok(true) => self.report.partial(id, "ordered publishing selection, portable PDF defaults without destination"),
+                Ok(false) => self.report.partial(id, "ordered publishing selection has unavailable views, no automatic print set"),
                 Err(e) => self.report.skip("publishing set", id, &e),
             }
         }

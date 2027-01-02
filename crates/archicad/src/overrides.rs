@@ -65,11 +65,10 @@ fn element_statuses(db: &Records, model: &mut openarchistudio_core::model::Model
 // The view settings link the current catalogue entry by identity.
 fn saved_filter(db: &Records, view: openarchistudio_core::ids::Guid) -> Option<Id> {
     let node = native_guid(view.as_u128()).as_u128();
-    if !db.is(node, "saved-view") {
+    if !db.is(node, "saved-view") && !db.is(node, "navigator-clone") {
         return None;
     }
-    let source = db.one(db.get(node), "view-source").ok()?;
-    let options = db.one(source, "view-options").ok()?;
+    let options = navigator::options(db, node).ok()?;
     let setting = db.one(options, "view-renovation").ok()?;
     db.link(setting, "renovation-filter").ok()
 }

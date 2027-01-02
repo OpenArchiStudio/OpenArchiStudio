@@ -436,7 +436,7 @@ impl Project<'_> {
                     let plan = || -> Result<_> {
                         let linked = db.one(view, "linked-drawing")?;
                         let source = db.one(linked, "drawing-source")?;
-                        let saved = db.one(source, "saved-view")?;
+                        let saved = db.get(navigator::view_link(db, source)?);
                         let story = db.link(db.one(saved, "view-source")?, "story")?;
                         self.levels.values().find(|level| level.source == story).ok_or_else(|| "drawing storey".into())
                     };

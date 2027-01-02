@@ -194,10 +194,9 @@ pub(super) fn model_globals<'a>(
             _ => partial(owner, "ambiguous model options combination"),
         }
     }
-    for &view in db.ids("saved-view") {
+    for view in navigator::views(db) {
         progress.check()?;
-        if let Ok(source) = db.one(db.get(view), "view-source")
-            && let Ok(options) = db.one(source, "view-options")
+        if let Ok(options) = navigator::options(db, view)
             && let Some(id) = combination_id(db, options)
         {
             targets.entry(id).or_default();
