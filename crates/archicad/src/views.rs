@@ -3,6 +3,7 @@ mod dimensions;
 mod finishes;
 mod index;
 mod length_lists;
+mod materials;
 mod rooms;
 mod sections;
 mod titles;
@@ -2128,7 +2129,7 @@ impl Project<'_> {
                         Err(e) => self.report.skip("plan view", id, &e),
                     }
                 } else if data.kind == "sheet-index" {
-                    if let Ok(tag @ (b"ELED" | b"RUSD")) = db.get(base).bytes(72, 4) {
+                    if let Ok(tag @ (b"ELED" | b"RUSD" | b"MOCD")) = db.get(base).bytes(72, 4) {
                         let result = db
                             .get(base)
                             .id(56)
@@ -2136,6 +2137,8 @@ impl Project<'_> {
                             .and_then(|scheme| {
                                 if tag == b"RUSD" {
                                     self.finish_schedule(id, &data, scheme)
+                                } else if tag == b"MOCD" {
+                                    self.material_schedule(id, &data, scheme)
                                 } else if let Ok(criteria) = rooms::criteria(scheme, 1.) {
                                     self.length_schedule(id, &data, scheme, criteria, "wall")
                                 } else if let Ok(criteria) = rooms::criteria(scheme, 4.) {

@@ -217,6 +217,13 @@ impl SheetIndex {
             && sc.fields.iter().all(|f| !f.subtotal)
     }
 
+    pub fn groups_materials(&self, sc: &Schedule) -> bool {
+        sc.of == "buildingmaterial"
+            && sc.grouped
+            && sc.fields.first().is_some_and(|f| f.name == "Material" && f.formula.is_none())
+            && sc.sort.first().is_some_and(|s| s.field == "Material")
+    }
+
     fn order(&self, m: &Model) -> BTreeMap<Id, usize> {
         let current = self.folder.and_then(|g| m.browser.find(g)).and_then(|(tree, path)| m.browser.at(tree, &path));
         if let Some(folder) = current {
@@ -1219,7 +1226,16 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
         }
     };
     for (n, p) in m.parameters.iter().filter(|(_, p)| {
-        cat == "inventory" || p.categories.iter().any(|c| c == cat || cat == "opening" && matches!(c.as_str(), "door" | "window"))
+        cat == "inventory"
+            || p.categories.iter().any(|c| {
+                c == cat
+                    || cat == "opening" && matches!(c.as_str(), "door" | "window")
+                    || cat == "buildingmaterial"
+                        && matches!(
+                            c.as_str(),
+                            "wall" | "roof" | "column" | "structuralcolumn" | "floor" | "ceiling" | "shell" | "footing" | "beam"
+                        )
+            })
     }) {
         add(
             n,
@@ -1377,7 +1393,7 @@ pub fn holding(k: Kind) -> &'static str {
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(index) = &sc.sheet_index
         && (!(sc.category() == "sheet"
-            || (matches!(sc.category().as_str(), "room" | "region" | "finish" | "wall" | "window")
+            || (matches!(sc.category().as_str(), "room" | "region" | "finish" | "wall" | "window" | "buildingmaterial")
                 && index.sheets.is_empty()
                 && index.folder.is_none()))
             || index.title.chars().count() > MAX_TEXT
@@ -1956,7 +1972,7 @@ impl Row<'_> {
             return serde_json::json!(fine(x / 1e6));
         }
         let cat = self.cat;
-        let category = if cat == "opening" { self.e.category() } else { cat };
+        let category = if matches!(cat, "opening" | "buildingmaterial") { self.e.category() } else { cat };
         project_value(m, self.e, category, name)
     }
 

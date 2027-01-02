@@ -6,7 +6,13 @@ use openarchistudio_core::{
     schedule::{Field, Filter, MAX_FIELDS, Op, Sort},
 };
 
-fn selection(b: Data<'_>, surfaces: &HashMap<usize, String>) -> Result<Vec<String>> {
+#[derive(Clone, Copy)]
+pub(super) enum Attribute {
+    Surface,
+    Material,
+}
+
+pub(super) fn selection(b: Data<'_>, attributes: &HashMap<usize, String>, kind: Attribute) -> Result<Vec<String>> {
     let c = schedules::Criteria::new(b)?;
     let name = b.int(81)?;
     require(c.header == 0 && name <= 65536, "unsupported finish scheme")?;
@@ -14,38 +20,47 @@ fn selection(b: Data<'_>, surfaces: &HashMap<usize, String>) -> Result<Vec<Strin
     require(code <= 65536, "finish scheme code")?;
     let first = 153 + 2 * (name + code);
     let count = b.int(first - 13)?;
-    require(
-        (2..=MAX_FIELDS).contains(&count)
-            && b.short(first - 7)? == 1
-            && c.element(first)? == 1.
-            && b.bytes(first + 46, 6)? == [0, 0, 0, 0, 1, 1],
-        "unsupported finish owner",
-    )?;
-    let mut at = first + c.stride;
+    let owners: &[f64] = match kind {
+        Attribute::Surface => &[1.],
+        Attribute::Material => &[1., 9., 2.],
+    };
+    require(count > owners.len() && count <= MAX_FIELDS, "unsupported attribute group")?;
+    let mut at = first;
+    for (i, &owner) in owners.iter().enumerate() {
+        require(
+            b.short(at - 7)? == 1 && c.element(at)? == owner && b.bytes(at + 46, 6)? == [0, 0, 0, 0, u8::from(i + 1 == owners.len()), 1],
+            "unsupported attribute owner",
+        )?;
+        at += c.stride;
+    }
+    let count = count - owners.len();
     let mut property = None;
     let mut names = Vec::new();
-    for i in 1..count {
+    for i in 0..count {
         // Attribute indices also occur in layer and building-material
-        // predicates. Require an equality on the same surface property
+        // predicates. Require an equality on the same attribute property
         // throughout one complete group, with no trailing conditions.
         require(
             b.short(at - 7)? == 1
                 && b.id(at)? == 0x992035b625bdba45bfbebcb486224a5d
                 && b.bytes(at + 16, 10)? == [2, 0, 2, 0, 0, 0, 0, 0, 1, 0]
                 && b.bytes(at + 30, 10)? == [0, 0, 1, 0, 0, 0, 0, 0, 1, 0]
-                && matches!(b.text(at + 40)?.as_str(), "Surface" | "Покрытие"),
-            "unsupported finish attribute",
+                && matches!(
+                    (kind, b.text(at + 40)?.as_str()),
+                    (Attribute::Surface, "Surface" | "Покрытие") | (Attribute::Material, "Building Material" | "Строительный Материал")
+                ),
+            "unsupported schedule attribute",
         )?;
         let flags = at + 44 + 2 * b.int(at + 40)?;
         let key = b.id(flags + 165)?;
         let last = i + 1 == count;
-        let open = u8::from(count > 2 && i == 1);
-        let close = u8::from(count > 2 && last);
+        let open = u8::from(count > 1 && i == 0);
+        let close = u8::from(count > 1 && last);
         require(
             key != 0 && *property.get_or_insert(key) == key && b.bytes(flags, 6)? == [open, 0, close, 0, u8::from(last), 1],
             "unsupported finish alternatives",
         )?;
-        let value = surfaces.get(&b.int(at + 26)?).ok_or("unknown finish selection")?;
+        let value = attributes.get(&b.int(at + 26)?).ok_or("unknown schedule attribute")?;
         names.push(value.clone());
         at = flags + 208;
     }
@@ -55,7 +70,7 @@ fn selection(b: Data<'_>, surfaces: &HashMap<usize, String>) -> Result<Vec<Strin
 
 impl Project<'_> {
     pub(super) fn finish_schedule(&mut self, id: Id, source: &SourceView, scheme: Data<'_>) -> Result<()> {
-        let names = selection(scheme, &self.surfaces)?;
+        let names = selection(scheme, &self.surfaces, Attribute::Surface)?;
         let columns = report_fields::read(scheme)?;
         let [(key, surface), (0, area)] = columns.fields.as_slice() else { return Err("unsupported finish columns".into()) };
         require(
@@ -137,7 +152,7 @@ fn wall_finish_selection_requires_a_closed_group_of_known_attributes() {
     }
     b[end - 9] = 4;
     b[end - 7] = 1;
-    let read = |b: &[u8]| selection(Data(b), &surfaces);
+    let read = |b: &[u8]| selection(Data(b), &surfaces, Attribute::Surface);
     assert_eq!(read(&b).unwrap(), ["Timber", "Ochre"]);
     for i in [first - 7, start + 26, start + 44, start + step + 60, start + step + 58 + 165, end - 9] {
         let mut bad = b.clone();

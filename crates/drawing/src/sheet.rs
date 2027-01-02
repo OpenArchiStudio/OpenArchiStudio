@@ -680,7 +680,7 @@ pub fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     let empty = schedule::Table { columns: Vec::new(), rows: Vec::new(), ids: Vec::new(), totals: None };
     let kept = schedule::table_kept(m, view, sc).ok();
     let t = kept.as_deref().unwrap_or(&empty);
-    let grouped = sc.sheet_index.as_ref().is_some_and(|index| index.groups_levels(sc));
+    let grouped = sc.sheet_index.as_ref().is_some_and(|index| index.groups_levels(sc) || index.groups_materials(sc));
     let quantity = sc.sheet_index.as_ref().is_some_and(|index| index.single_quantity(sc));
     let said = |i: usize, c: &schedule::Column, v: &serde_json::Value, total: bool| {
         let s = schedule::shown_field(
@@ -698,7 +698,10 @@ pub fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
         );
         if v.is_boolean() {
             m.language.word(&s).to_string()
-        } else if (quantity || grouped && c.kind == schedule::Kind::Area) && m.display.decimal_style.decimal() == ',' {
+        } else if (quantity
+            || sc.sheet_index.is_some() && matches!(c.kind, schedule::Kind::Area | schedule::Kind::Volume | schedule::Kind::Number))
+            && m.display.decimal_style.decimal() == ','
+        {
             s.replace('.', ",")
         } else {
             s
@@ -710,13 +713,13 @@ pub fn table_of(m: &Model, view: Option<Id>, sc: &Schedule) -> Table {
     for r in &t.rows {
         let mut cells: Vec<_> = r.iter().zip(&t.columns).enumerate().map(|(i, (v, c))| said(i, c, v, false)).collect();
         if grouped && !cells.is_empty() {
-            let level = std::mem::take(&mut cells[0]);
-            if previous.as_ref() != Some(&level) {
+            let heading = std::mem::take(&mut cells[0]);
+            if previous.as_ref() != Some(&heading) {
                 level_rows.insert(rows.len());
                 let mut header = vec![String::new(); cells.len()];
-                header[0] = level.clone();
+                header[0] = heading.clone();
                 rows.push(header);
-                previous = Some(level);
+                previous = Some(heading);
             }
         }
         rows.push(cells);
