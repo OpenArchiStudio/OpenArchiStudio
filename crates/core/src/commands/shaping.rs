@@ -177,7 +177,15 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
     let cut = micron(axis.at(along, 0.0));
     // Doors and windows go with the part they're in; one across the cut is in the way.
     let mut later = Vec::new();
+    let mut witnesses = Vec::new();
+    let from = m.guid(id);
     for (&oid, e) in &m.elements {
+        if let Element::Dimension3D(d) = e
+            && let Some(chain) = &d.chain
+            && chain.anchors.iter().flatten().any(|a| a.element == from)
+        {
+            witnesses.push(oid);
+        }
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
         if !m.same(o.host, id) {
             continue;
@@ -262,8 +270,26 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
     m.elements.insert(id, Element::Wall(first));
     let new = m.insert(Element::Wall(second));
     let host = m.guid(new);
-    if !transferred.is_empty() {
-        move_wall_witnesses(m, id, host, &transferred);
+    // The first wall keeps its start. The far end and any corners
+    // belonging exclusively to the second wall follow the new host.
+    for k in witnesses {
+        use crate::model::WitnessAttachment;
+        if let Some(Element::Dimension3D(d)) = m.elements.get_mut(k)
+            && let Some(c) = &mut d.chain
+        {
+            for a in c.anchors.iter_mut().flatten().filter(|a| a.element == from) {
+                let moves = match a.attachment {
+                    Some(WitnessAttachment::WallVertex { key, .. }) => transferred.contains(&key),
+                    Some(WitnessAttachment::WallEnd { end: End::End, .. } | WitnessAttachment::Reference { end: Some(End::End), .. }) => {
+                        true
+                    }
+                    _ => false,
+                };
+                if moves {
+                    a.element = host;
+                }
+            }
+        }
     }
     for oid in later {
         if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(oid) {
@@ -272,34 +298,6 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
         }
     }
     Ok(json!({"ids": [id, new]}))
-}
-
-/// A split keeps the original wall for the first part. Move only the
-/// witnesses whose named corner belongs exclusively to the second.
-fn move_wall_witnesses(m: &mut Model, id: Id, to: Guid, keys: &BTreeSet<u32>) {
-    let from = m.guid(id);
-    let changes = |a: &crate::model::DimensionHost| {
-        a.element == from && matches!(a.attachment, Some(crate::model::WitnessAttachment::WallVertex { key, .. }) if keys.contains(&key))
-    };
-    let ids: Vec<_> = m
-        .elements
-        .iter()
-        .filter_map(|(&k, e)| {
-            let Element::Dimension3D(d) = e else { return None };
-            d.chain.as_ref()?.anchors.iter().flatten().any(changes).then_some(k)
-        })
-        .collect();
-    for k in ids {
-        if let Some(Element::Dimension3D(d)) = m.elements.get_mut(k)
-            && let Some(c) = &mut d.chain
-        {
-            for a in c.anchors.iter_mut().flatten() {
-                if changes(a) {
-                    a.element = to;
-                }
-            }
-        }
-    }
 }
 
 /// Detail line `id` split where it passes nearest `at`, or a closed one opened there.

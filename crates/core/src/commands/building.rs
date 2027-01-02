@@ -281,6 +281,7 @@ pub(super) fn flip(s: &mut Session, p: &Value) -> R {
     let lengths: BTreeMap<Guid, f64> = walls.iter().filter_map(|id| Some((m.guid(*id), (m.wall(*id)?).axis().length()))).collect();
     let opening_guids: BTreeSet<_> = carried.iter().map(|&id| m.guid(id)).collect();
     let mut dimensions = Vec::new();
+    let mut chains = Vec::new();
     let mut sides = Vec::new();
     if !walls.is_empty() {
         sides = face_hosted(m, &walls).1;
@@ -302,6 +303,10 @@ pub(super) fn flip(s: &mut Session, p: &Value) -> R {
                 && d.refs.iter().any(|&r| turn_ref(r) != r)
             {
                 dimensions.push((id, d.refs.iter().copied().map(turn_ref).collect::<Vec<_>>()));
+            } else if let Some(Element::Dimension3D(d)) = m.elements.get(id)
+                && let Some(anchors) = turned_witnesses(d, turn_ref)
+            {
+                chains.push((id, anchors));
             }
         }
     }
@@ -367,6 +372,13 @@ pub(super) fn flip(s: &mut Session, p: &Value) -> R {
     for (id, refs) in dimensions {
         if let Some(Element::Dimension(d)) = m.elements.get_mut(id) {
             d.refs = refs;
+        }
+    }
+    for (id, anchors) in chains {
+        if let Some(Element::Dimension3D(d)) = m.elements.get_mut(id)
+            && let Some(chain) = &mut d.chain
+        {
+            chain.anchors = anchors;
         }
     }
     Ok(json!({"flipped": ids, "states": states}))

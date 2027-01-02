@@ -1736,6 +1736,12 @@ pub struct WitnessEdge {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WitnessAttachment {
+    /// End of the wall's editable location line, independent of face
+    /// offsets and the shape of the join with neighbouring walls.
+    WallEnd {
+        end: End,
+        point: P2,
+    },
     WallVertex {
         key: u32,
         point: P2,
@@ -1771,9 +1777,10 @@ pub enum WitnessAttachment {
 impl WitnessAttachment {
     fn valid(self) -> bool {
         match self {
+            Self::WallEnd { point: P2(x, y), .. } => x.abs() <= MAX_COORD && y.abs() <= MAX_COORD,
             Self::WallVertex { key, point: P2(x, y) } => key != 0 && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD,
             Self::Reference { face, point: P2(x, y), .. } => {
-                matches!(face, Face::Centre | Face::Across) && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
+                matches!(face, Face::Centre | Face::Across | Face::Left | Face::Right) && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
             }
             Self::Drawing { line, parameter, point: P2(x, y) } => {
                 !line.is_nil() && parameter.is_finite() && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD

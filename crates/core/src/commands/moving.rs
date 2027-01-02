@@ -1,6 +1,30 @@
 //! Move, copy, paste, rotate, mirror, align, and what a dimension moves.
 
 use super::*;
+use crate::model::{DimensionHost, WitnessAttachment};
+
+/// Keep the initial world point for measuring displacement. Only the
+/// name of the selected end or face changes when the host turns over.
+pub(super) fn turned_witnesses(d: &Dimension3D, turn: impl Fn(Reference) -> Reference) -> Option<[Option<DimensionHost>; 2]> {
+    let original = &d.chain.as_ref()?.anchors;
+    let mut anchors = *original;
+    for a in anchors.iter_mut().flatten() {
+        let line = |face, point| Reference { point, ..Reference::line(a.element, face) };
+        match &mut a.attachment {
+            Some(WitnessAttachment::WallEnd { end, .. }) => {
+                if let Some(other) = turn(line(Face::Centre, Some(*end))).point {
+                    *end = other;
+                }
+            }
+            Some(WitnessAttachment::Reference { face, end, .. }) => {
+                let r = turn(line(*face, *end));
+                (*face, *end) = (r.face, r.point);
+            }
+            _ => {}
+        }
+    }
+    (anchors != *original).then_some(anchors)
+}
 
 /// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
 /// element is calls this before it touches the model.
@@ -493,20 +517,32 @@ pub(super) fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: O
         let turned: BTreeSet<Guid> = with_openings.iter().filter_map(|id| m.elements.guid(*id)).collect();
         let referrers: BTreeSet<Id> = turned.iter().flat_map(|target| lookup.referrers(target)).collect();
         for id in referrers {
+            let reflect = |r: Reference| {
+                if !turned.contains(&r.id) {
+                    return r;
+                }
+                match m.elements.get(r.id) {
+                    Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                    Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
+                    _ => r.mirrored(false),
+                }
+            };
+            if let Some(Element::Dimension3D(d)) = m.elements.get(id) {
+                if let Some(anchors) = turned_witnesses(d, reflect)
+                    && let Some(Element::Dimension3D(d)) = m.elements.get_mut(id)
+                    && let Some(chain) = &mut d.chain
+                {
+                    chain.anchors = anchors;
+                }
+                continue;
+            }
             let Some(Element::Dimension(d)) = m.elements.get(id) else { continue };
             let changes: Vec<_> = d
                 .refs
                 .iter()
                 .enumerate()
                 .filter_map(|(index, r)| {
-                    if !turned.contains(&r.id) {
-                        return None;
-                    }
-                    let mirrored = match m.elements.get(r.id) {
-                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
-                        Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
-                        _ => r.mirrored(false),
-                    };
+                    let mirrored = reflect(*r);
                     (mirrored != *r).then_some((index, mirrored))
                 })
                 .collect();

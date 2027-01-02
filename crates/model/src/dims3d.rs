@@ -227,8 +227,12 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
             let point = chain.origins[i];
             let mut delta = extent_delta(point, a.bounds, h.bounds);
             match a.attachment {
-                Some(WitnessAttachment::WallVertex { key, point: before }) => {
-                    let Some(q) = m.wall(k).and_then(|wall| wall.plan_vertex(key)) else {
+                Some(pick @ (WitnessAttachment::WallVertex { point: before, .. } | WitnessAttachment::WallEnd { point: before, .. })) => {
+                    let Some(q) = m.wall(k).and_then(|wall| match pick {
+                        WitnessAttachment::WallVertex { key, .. } => wall.plan_vertex(key),
+                        WitnessAttachment::WallEnd { end, .. } => Some(if end == crate::model::End::Start { wall.start } else { wall.end }),
+                        _ => None,
+                    }) else {
                         chain.detached = true;
                         continue;
                     };
