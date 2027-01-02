@@ -4,6 +4,7 @@
 use super::{Builder, Found, host};
 use crate::Part;
 use openarchistudio_oas::formula::eval;
+use openarchistudio_oas::transform::Axis;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -40,6 +41,86 @@ impl At {
 
     fn number(&self, value: &Value) -> Option<f64> {
         value.as_f64().or_else(|| self.eval(value.as_str()?))
+    }
+
+    fn xyz(&self, point: &Value) -> Option<[f64; 3]> {
+        let [x, y, z] = items(point) else { return None };
+        Some([self.number(x)?, self.number(y)?, self.number(z)?])
+    }
+
+    /// A fixed loop may have turned its vertices directly, while a live
+    /// member uses several nested frames. Resolve the same points in object
+    /// space, retaining their order and all non-geometric properties.
+    fn placed_points(&self, item: &mut Value, plane: Option<[usize; 3]>, copy: Option<&Value>) -> Option<()> {
+        let field = if plane.is_some() { "profile" } else { "points" };
+        let source = item[field].as_array()?;
+        if plane.is_some() && !(3..=1000).contains(&source.len()) || plane.is_none() && source.len() != 4 {
+            return None;
+        }
+        let mut points = Vec::with_capacity(source.len());
+        for value in source {
+            let point = if let Some([u, v, _]) = plane {
+                let [x, y] = items(value) else { return None };
+                let mut p = [0.; 3];
+                p[u] = self.number(x)?;
+                p[v] = self.number(y)?;
+                p
+            } else {
+                self.xyz(value)?
+            };
+            points.push(point);
+        }
+        let steps = match item.get("transforms") {
+            None => &[][..],
+            Some(v) => v.as_array()?.as_slice(),
+        };
+        if steps.len() > 32 {
+            return None;
+        }
+        for step in steps.iter().rev().chain(copy) {
+            if step.as_object()?.len() != 1 {
+                return None;
+            }
+            if let Some(by) = step.get("move") {
+                if plane.is_some() {
+                    return None;
+                }
+                let by = self.xyz(by)?;
+                for p in &mut points {
+                    *p = std::array::from_fn(|i| p[i] + by[i]);
+                }
+                continue;
+            }
+            let turn = step.get("turn");
+            let op = turn.or_else(|| step.get("scale"))?;
+            let axis = self.xyz(&op["axis"])?;
+            // Only a turn normal to the profile preserves both extrusion
+            // depths. A texture has its own independent three-dimensional frame.
+            if let Some([u, v, _]) = plane
+                && (turn.is_none() || axis[u] != 0. || axis[v] != 0.)
+            {
+                return None;
+            }
+            let axis = Axis::new(axis).ok()?;
+            let at = self.xyz(&op["origin"])?;
+            let mut apply = |linear: &dyn Fn([f64; 3]) -> [f64; 3]| {
+                for p in &mut points {
+                    let delta = linear(std::array::from_fn(|i| p[i] - at[i]));
+                    *p = std::array::from_fn(|i| delta[i] + at[i]);
+                }
+            };
+            if turn.is_some() {
+                apply(&axis.turn(self.number(&op["degrees"])?));
+            } else {
+                apply(&axis.scale(self.number(&op["by"])?).ok()?);
+            }
+        }
+        if points.iter().flatten().any(|x| !x.is_finite()) {
+            return None;
+        }
+        item.as_object_mut()?.remove("transforms");
+        item[field] = serde_json::json!(points);
+        Some(())
     }
 
     /// Compare a variable outline with the script's original points at
@@ -371,80 +452,70 @@ impl<'a> Compare<'a> {
         })
     }
 
-    /// Compare a rotated member with the piece the fixed loop emitted.
-    /// Deferred turns precede the seed's own transforms. A constant
-    /// in-plane rotation may already be baked into the original corners.
+    /// Compare the corners and projection of each member at its original
+    /// position. The array step acts after the seed's own transforms.
     fn turned(&self, old: &Value, seed: &Value, step: &Value, index: usize) -> Option<()> {
+        let mut original = old.clone();
         let mut member = seed.clone();
-        let shape = member.as_object_mut()?;
-        shape.remove("radial")?;
-        let rotation = &step["turn"];
-        let [x, y, z] = items(&rotation["axis"]) else { return None };
-        let axis = [x.as_f64()?, y.as_f64()?, z.as_f64()?];
-        let [x, y, z] = items(&rotation["origin"]) else { return None };
-        let origin = [self.new.number(x)?, self.new.number(y)?, self.new.number(z)?];
-        let degrees = self.new.number(&rotation["degrees"])?;
+        member.as_object_mut()?.remove("radial")?;
+        let mut rotation = step.clone();
+        let degrees = self.new.number(&step["turn"]["degrees"])?;
         let turns = degrees.rem_euclid(360.) * index as f64 / 360.;
         if !turns.is_finite() || index > 0 && (turns - turns.round()).abs() < 1e-12 {
             return None;
         }
-        let (sin, cos) = (turns * std::f64::consts::TAU).sin_cos();
-        let turn = |q: &mut [f64; 3], [u, v, w]: [usize; 3]| {
-            let a = q[u] - origin[u];
-            let b = q[v] - origin[v];
-            q[u] = origin[u] + cos * a - sin * axis[w] * b;
-            q[v] = origin[v] + sin * axis[w] * a + cos * b;
+        rotation["turn"]["degrees"] = serde_json::json!(turns * 360.);
+        let copy = (index != 0).then_some(&rotation);
+        if let Some(map) = member.get_mut("texture_map")
+            && map.get("projection").is_some()
+        {
+            let previous = original.get_mut("texture_map")?;
+            let shared = map["shared"] == true;
+            if shared && previous.get("shared").is_none() {
+                map.as_object_mut()?.remove("shared");
+            }
+            self.old.placed_points(previous, None, None)?;
+            self.new.placed_points(map, None, if shared { None } else { copy })?;
+        }
+        let plane = match seed["plane"].as_str().unwrap_or("xy") {
+            "xy" => [0, 1, 2],
+            "xz" => [0, 2, 1],
+            "yz" => [1, 2, 0],
+            _ => return None,
         };
-        let prepend = |value: &mut Value| {
-            let steps = value.as_object_mut()?.entry("transforms").or_insert_with(|| serde_json::json!([])).as_array_mut()?;
+        let simple = |f: &Value| {
+            f.as_object().is_some_and(|obj| {
+                obj.contains_key("profile")
+                    && obj.keys().all(|key| {
+                        matches!(
+                            key.as_str(),
+                            "plane"
+                                | "profile"
+                                | "from"
+                                | "to"
+                                | "transforms"
+                                | "texture_map"
+                                | "material"
+                                | "allow_surface"
+                                | "no_volume"
+                                | "group"
+                        )
+                    })
+            })
+        };
+        if simple(&original) && simple(&member) {
+            self.old.placed_points(&mut original, Some(plane), None)?;
+            self.new.placed_points(&mut member, Some(plane), copy)?;
+        } else if index != 0 {
+            // Other shapes have additional geometry. Require the exact
+            // sequence of transforms rather than moving just their profile.
+            let steps = member.as_object_mut()?.entry("transforms").or_insert_with(|| serde_json::json!([])).as_array_mut()?;
             if steps.len() + index > 32 {
                 return None;
             }
             steps.splice(..0, std::iter::repeat_n(step.clone(), index));
-            Some(())
-        };
-        let plane = match seed["plane"].as_str().unwrap_or("xy") {
-            "xy" => [0, 1, 2],
-            "xz" => [2, 0, 1],
-            "yz" => [1, 2, 0],
-            _ => return None,
-        };
-        let [u, v, w] = plane;
-        let in_plane = axis[u] == 0. && axis[v] == 0. && axis[w].abs() == 1.;
-        if let Some(map) = shape.get_mut("texture_map") {
-            if map["shared"] == true {
-                if old["texture_map"].get("shared").is_none() {
-                    map.as_object_mut()?.remove("shared");
-                }
-            } else if index != 0 && map.get("projection").is_some() {
-                if in_plane && map.get("transforms").is_none() && old["texture_map"].get("transforms").is_none() {
-                    for point in map["points"].as_array_mut()? {
-                        let [x, y, z] = items(point) else { return None };
-                        let mut q = [self.new.number(x)?, self.new.number(y)?, self.new.number(z)?];
-                        turn(&mut q, plane);
-                        *point = serde_json::json!(q);
-                    }
-                } else {
-                    prepend(map)?;
-                }
-            }
         }
-        if index != 0 {
-            if in_plane && member.get("transforms").is_none() && old.get("transforms").is_none() {
-                let [a, b] = if w == 1 { [v, u] } else { [u, v] };
-                for point in member["profile"].as_array_mut()? {
-                    let [x, y] = items(point) else { return None };
-                    let mut q = origin;
-                    q[a] = self.new.number(x)?;
-                    q[b] = self.new.number(y)?;
-                    turn(&mut q, plane);
-                    *point = serde_json::json!([q[a], q[b]]);
-                }
-            } else {
-                prepend(&mut member)?;
-            }
-        }
-        self.same_solid(old, &member).then_some(())
+        self.same_solid(&original, &member).then_some(())
     }
 
     fn solids(&self, before: &Value, after: &Value) -> Option<()> {
@@ -619,6 +690,37 @@ fn profile_rows_verify_each_turn_the_cut_and_both_texture_frames() {
             assert!(!same_cut_rows(&part, &build(false, shared), &changed), "{path}");
         }
         assert!(!same_cut_rows(&part, &build(false, !shared), &accepted));
+    }
+
+    // The fixed script bakes the first rotation into its corners and
+    // uses one combined turn for each texture. The live script keeps
+    // a local reflection, a translation and a turn under the array.
+    let mut fixed = build(false, false);
+    let mut live = build(true, false);
+    let forms = &mut fixed.builder.data["forms"];
+    for (i, angle) in [(1, 90), (2, 180)] {
+        forms[i]["texture_map"] = json!({"projection":"box",
+            "points":[[0,-10,0],[0,-15,0],[5,-10,0],[0,-10,-5]],
+            "transforms":[{"turn":{"axis":[0,0,1],"origin":[0,0,0],"degrees":angle}}]});
+    }
+    let seed = &mut live.builder.data["forms"][1];
+    seed["profile"] = json!([[0, -10], [0, -30], [8, -30], [8, -10]]);
+    let first = json!({"turn":{"axis":[0,0,1],"origin":[0,0,0],"degrees":"Width/10+30"}});
+    seed["transforms"] = json!([first]);
+    seed["texture_map"] = json!({"projection":"box","points":[[0,0,0],[0,-5,0],[5,0,0],[0,0,5]],
+        "transforms":[first,{"move":[0,-10,0]},{"scale":{"axis":[0,0,1],"origin":[0,0,0],"by":-1}}]});
+    assert!(same_cut_rows(&part, &fixed, &live));
+    for path in [
+        "/transforms/0/turn/degrees",
+        "/transforms/0/turn/axis/1",
+        "/texture_map/transforms/0/turn/origin/0",
+        "/texture_map/transforms/1/move/1",
+        "/texture_map/transforms/2/scale/by",
+    ] {
+        let value = &mut live.builder.data["forms"][1];
+        let saved = std::mem::replace(value.pointer_mut(path).unwrap(), json!(2));
+        assert!(!same_cut_rows(&part, &fixed, &live), "{path}");
+        *live.builder.data["forms"][1].pointer_mut(path).unwrap() = saved;
     }
 }
 

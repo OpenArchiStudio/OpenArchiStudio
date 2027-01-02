@@ -2,6 +2,7 @@
 //! or scales about a pivot, and formulas may drive the pivot and the amount.
 
 use super::*;
+use openarchistudio_oas::transform::Axis;
 
 /// Steps one form may have.
 pub const MAX_TRANSFORMS: usize = 32;
@@ -48,16 +49,12 @@ impl Transform {
         let next = match self {
             Self::Move(by) => Frame { origin: add(map.origin, point(by)?), ..map },
             Self::Turn { axis, origin, degrees } => {
-                let (axis, at) = (direction(*axis)?, point(origin)?);
-                let (s, c) = num(degrees)?.rem_euclid(360.).to_radians().sin_cos();
-                map.about(at, |v| add(add(mul(v, c), mul(cross(axis, v), s)), mul(axis, dot(axis, v) * (1. - c))))
+                let (axis, at) = (Axis::new(*axis)?, point(origin)?);
+                map.about(at, axis.turn(num(degrees)?))
             }
             Self::Scale { axis, origin, by } => {
-                let (axis, at, k) = (direction(*axis)?, point(origin)?, num(by)?);
-                if !(1e-9..=1e9).contains(&k.abs()) {
-                    return Err(format!("a transform scales by {k}"));
-                }
-                map.about(at, |v| add(v, mul(axis, dot(axis, v) * (k - 1.))))
+                let (axis, at, k) = (Axis::new(*axis)?, point(origin)?, num(by)?);
+                map.about(at, axis.scale(k)?)
             }
         };
         if next.origin.iter().any(|v| !v.is_finite() || v.abs() > MAX_COORD) {
@@ -65,14 +62,6 @@ impl Transform {
         }
         Ok(next)
     }
-}
-
-fn direction(axis: P3) -> Result<P3, String> {
-    let length = dot(axis, axis).sqrt();
-    if !length.is_finite() || length < 1e-10 {
-        return Err("a transform requires a finite nonzero axis".into());
-    }
-    Ok(mul(axis, 1. / length))
 }
 
 impl Form {
@@ -94,7 +83,7 @@ impl Form {
         }
         self.transforms.iter().try_for_each(|step| match step {
             Transform::Move(_) => Ok(()),
-            Transform::Turn { axis, .. } | Transform::Scale { axis, .. } => direction(*axis).map(|_| ()),
+            Transform::Turn { axis, .. } | Transform::Scale { axis, .. } => Axis::new(*axis).map(|_| ()),
         })
     }
 }
