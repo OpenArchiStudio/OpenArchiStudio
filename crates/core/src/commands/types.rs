@@ -421,7 +421,7 @@ pub(super) fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, height, offset?, material?, bend?, corner?, extend_start?, extend_end?, extend_along?, params?}, …]",
+                "[{name, role?: top|handrail|intermediate, shape?: rectangle|circle, width, depth?, height, offset?, material?, bend?, corner?, extend_start?, extend_end?, extend_along?, params?}, …]",
             )?;
             let posts = part(
                 c,

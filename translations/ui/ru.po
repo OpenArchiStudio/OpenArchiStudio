@@ -27,6 +27,25 @@ msgstr "Как в стене"
 msgid "Bearing Each Side"
 msgstr "Опирание с каждой стороны"
 
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Handrail"
+msgstr "Поручень"
+
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Inner posts"
+msgstr "Промежуточные стойки"
+
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Intermediate rail"
+msgstr "Промежуточный ригель"
+
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Top rail"
+msgstr "Верхний ригель"
+
 #: crates/ui-egui/src/transfer/sets.rs
 msgid "Checked settings are injected. Geometry, host, mark and element ID stay with the target."
 msgstr "Шприц перенесёт отмеченные настройки. Геометрия, основа, марка и ID элемента сохранятся."

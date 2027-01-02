@@ -728,7 +728,7 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
         fields[22] = if plan { 1 } else { 3 };
         fields[55] = 1;
         fields[57] = if plan { 3 } else { 2 };
-        fields[61] = if plan { 0x31 } else { 0x4e };
+        fields[61] = if plan { 0x25 } else { 0x5a };
     };
     let mut db = Records::default();
     let key = |n| Id::from_be_bytes([n; 16]);
@@ -820,8 +820,10 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     assert!(plan.stair.ceiling && !plan.stair.schematic && plan.stair.path && !plan.stair.numbers);
     assert!(!model.stair.ceiling && model.stair.schematic && model.stair.path && model.stair.numbers);
     assert_eq!((plan.railing.detail, model.railing.detail), (PartDetail::Schematic, PartDetail::Simplified));
-    assert_eq!(plan.railing.symbols(), [false, true, true, false]);
-    assert_eq!(model.railing.symbols(), [true, false, false, true]);
+    assert!(plan.railing.posts && !plan.railing.inner_posts && plan.railing.balusters && !plan.railing.panels);
+    assert!(!plan.railing.top_rail && plan.railing.handrails && !plan.railing.rails);
+    assert!(!model.railing.posts && model.railing.inner_posts && !model.railing.balusters && model.railing.panels);
+    assert!(model.railing.top_rail && !model.railing.handrails && model.railing.rails);
     assert!(super::library::combination_id(&db, db.get(key(58))).is_none());
     let saved = super::library::combination_id(&db, db.get(key(53))).unwrap();
     assert!(book.sets[&super::native_guid(saved)].name.is_empty());

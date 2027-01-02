@@ -15,6 +15,7 @@ use crate::model::Placing;
 use crate::model::PostKind;
 use crate::model::PostPart;
 use crate::model::RailPart;
+use crate::model::RailRole;
 use crate::model::Railing;
 use crate::model::RailingPartEdit;
 use crate::model::RailingPartKind;
@@ -44,7 +45,7 @@ pub fn stack(t: &RailingType) -> (Vec<RailPart>, Vec<PostPart>, Option<PanelPart
     if !t.rails.is_empty() || !t.posts.is_empty() || t.panel.is_some() {
         return (t.rails.clone(), t.posts.clone(), t.panel.clone());
     }
-    let rail = RailPart { name: TOP_RAIL.into(), width: 50.0, depth: 50.0, height: t.height, ..RailPart::default() };
+    let rail = RailPart { name: TOP_RAIL.into(), role: RailRole::Top, width: 50.0, depth: 50.0, height: t.height, ..RailPart::default() };
     let balusters = (t.spacing > 0.0).then(|| PostPart {
         name: "Baluster".into(),
         kind: PostKind::Baluster,
@@ -93,6 +94,17 @@ pub enum Which {
     Panel,
 }
 
+/// Plan symbols distinguish the supports at the path nodes from the
+/// posts between them even when both share one section and material.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Symbol {
+    Rail(RailRole),
+    Post,
+    InnerPost,
+    Baluster,
+    Panel,
+}
+
 /// A piece of a railing, what it is made of ("" for the railing's grey), which part of its type it is and which of the
 /// railing's.
 #[derive(Clone, Debug)]
@@ -100,6 +112,7 @@ pub struct Part {
     pub piece: Piece,
     pub material: String,
     pub which: Which,
+    pub symbol: Symbol,
     /// Which it is of the railing's: what its own changes name it by.
     pub at: PartAt,
 }
@@ -501,6 +514,7 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
                 piece: Piece::Sweep { path, profile: profile.clone(), width: r.width, depth: d, round },
                 material: r.material.clone(),
                 which: Which::Rail(ri),
+                symbol: Symbol::Rail(r.role),
                 at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
             });
         }
@@ -525,12 +539,12 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
     let plan: Vec<P2> = line.pts.iter().map(|(p, _)| *p).collect();
     let stretches = ground.stretches(&plan);
     let stations = if node_axis.is_some() { line.at.clone() } else { line.stations() };
-    let mut uprights: Vec<(usize, &PostPart, f64)> = Vec::new();
+    let mut uprights: Vec<(usize, &PostPart, f64, Symbol)> = Vec::new();
     for (pi, p) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Post) {
         let depth = section(p.shape, p.width, p.depth);
-        uprights.extend(post_places(p, depth, &line, &stations, &stretches).into_iter().map(|s| (pi, p, s)));
+        uprights.extend(post_places(p, depth, &line, &stations, &stretches).into_iter().map(|(s, symbol)| (pi, p, s, symbol)));
     }
-    let mut at_posts: Vec<f64> = uprights.iter().map(|(_, _, s)| *s).collect();
+    let mut at_posts: Vec<f64> = uprights.iter().map(|(_, _, s, _)| *s).collect();
     at_posts.sort_by(f64::total_cmp);
     at_posts.dedup_by(|a, b| (*a - *b).abs() < 1.0);
     // The bays between posts; without any, the stretches between the ends and corners.
@@ -545,19 +559,19 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
     for (bi, b) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Baluster) {
         let spread = b.justify == Placing::Spread && !b.single;
         if !posted && spread {
-            uprights.extend(stations.iter().map(|s| (bi, b, *s)));
+            uprights.extend(stations.iter().map(|s| (bi, b, *s, Symbol::Baluster)));
         }
         let clear = if posted { post_half + section(b.shape, b.width, b.depth) / 2.0 } else { 0.0 };
         for &(s0, s1) in &bays {
             let placed = if spread { inside(s0, s1, b.spacing) } else { placing(s0 + clear, s1 - clear, b) };
-            uprights.extend(placed.into_iter().map(|s| (bi, b, s)));
+            uprights.extend(placed.into_iter().map(|s| (bi, b, s, Symbol::Baluster)));
         }
     }
     uprights.truncate(MAX_BALUSTERS as usize);
     // Each named the how-manyth of its part it is along the line.
     uprights.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.total_cmp(&b.2)));
     let mut counted: Vec<usize> = vec![0; posts.len()];
-    for (pi, p, s) in uprights {
+    for (pi, p, s, symbol) in uprights {
         let Some((at, z, u)) = line.after_steps(s, if node_axis.is_some() { &jumps } else { &[] }) else { continue };
         let index = counted.get(pi).copied().unwrap_or(0);
         if let Some(c) = counted.get_mut(pi) {
@@ -604,7 +618,13 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
             }
         };
         let kind = if p.kind == PostKind::Post { RailingPartKind::Post } else { RailingPartKind::Baluster };
-        out.push(Part { piece, material: p.material.clone(), which: Which::Post(pi), at: PartAt { kind, name: p.name.clone(), index } });
+        out.push(Part {
+            piece,
+            material: p.material.clone(),
+            which: Which::Post(pi),
+            symbol,
+            at: PartAt { kind, name: p.name.clone(), index },
+        });
     }
     if let Some(pn) = &panel {
         // In from each post's face: the deepest post's half along the line.
@@ -648,6 +668,7 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
                     piece: Piece::Prism(ring, bottom, Plane { z: base + rise, g }),
                     material: pn.material.clone(),
                     which: Which::Panel,
+                    symbol: Symbol::Panel,
                     at: PartAt { kind: RailingPartKind::Panel, name: String::new(), index: bay },
                 });
             }
@@ -678,7 +699,7 @@ fn nosing_line<'a>(line: &'a Line, stretches: &'a [Stretch]) -> impl Fn(f64) -> 
 /// turns and ends; on the first and last step of each flight; on every so many steps, counted again from each post; and
 /// between, where the line is not on steps lined up with, at most its spacing apart. Two closer than the post is deep
 /// are one.
-fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretches: &[Stretch]) -> Vec<f64> {
+fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretches: &[Stretch]) -> Vec<(f64, Symbol)> {
     let len = line.length();
     let half = depth / 2.0;
     let over = |s: f64| stretches.iter().find(|x| s >= x.from - 1e-6 && s <= x.to + 1e-6);
@@ -753,16 +774,16 @@ fn post_places(p: &PostPart, depth: f64, line: &Line, stations: &[f64], stretche
     here.sort_by(f64::total_cmp);
     here.dedup_by(|a, b| (*a - *b).abs() < depth.max(1.0));
     // Between, at most their spacing apart: off steps the posts are lined up with.
-    let mut filled = here.clone();
+    let mut filled: Vec<_> = here.iter().map(|&s| (s, Symbol::Post)).collect();
     for w in here.windows(2) {
         let &[a, b] = w else { continue };
         if p.steps > 0 && over((a + b) / 2.0).is_some_and(Stretch::step) {
             continue;
         }
-        filled.extend(inside(a, b, p.spacing));
+        filled.extend(inside(a, b, p.spacing).into_iter().map(|s| (s, Symbol::InnerPost)));
     }
-    filled.sort_by(f64::total_cmp);
-    filled.into_iter().filter(|s| *s >= -1e-6 && *s <= len + 1e-6).collect()
+    filled.sort_by(|a, b| a.0.total_cmp(&b.0));
+    filled.into_iter().filter(|(s, _)| *s >= -1e-6 && *s <= len + 1e-6).collect()
 }
 
 /// A host a railing's heights follow: a stair (its flights' runs, its landings and winders, and how high a riser is), a

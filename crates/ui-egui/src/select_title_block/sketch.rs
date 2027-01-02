@@ -505,39 +505,61 @@ pub(super) fn parts(ui: &mut Ui, parts: &mut openarchistudio_core::model_options
                 ui.radio_value(&mut s.detail, v, t(detail_text(v)));
             }
             preview(ui, 88., |p| {
-                if s.panels && s.detail != Schematic {
-                    for x in [13., 65.] {
-                        p.rect([x, 20.], [x + 49., 49.], p.guide.gamma_multiply(0.10));
-                    }
+                if s.detail == Schematic {
+                    p.rect([12., 10.], [116., 57.], p.guide.gamma_multiply(0.10));
+                    return;
                 }
-                if s.posts {
-                    for x in [12., 64., 116.] {
-                        p.rect([x - 1.6, 14.], [x + 1.6, 57.], p.fill);
-                    }
+                for x in [13., 65.] {
+                    p.rect([x, 20.], [x + 49., 49.], p.guide.gamma_multiply(0.10));
                 }
-                if s.balusters && s.detail == Full {
+                for x in [12., 64., 116.] {
+                    p.rect([x - 1.6, 14.], [x + 1.6, 57.], p.fill);
+                }
+                if s.detail == Full {
                     for i in 1..12 {
                         let x = 12. + i as f32 * 104. / 12.;
                         p.line([x, 16.], [x, 50.]);
                     }
                 }
-                if s.rails {
-                    p.rect([8., 9.], [120., 14.], p.fill);
-                    if s.detail != Schematic {
-                        p.line([12., 50.], [116., 50.]);
-                    }
-                }
+                p.rect([8., 9.], [120., 14.], p.fill);
+                p.line([12., 50.], [116., 50.]);
             });
             let ui = &mut cols[1];
             ui.strong(t(msg!("Railing symbol")));
             for (name, on) in [
-                (msg!("Rails"), &mut s.rails),
                 (msg!("Posts"), &mut s.posts),
+                (msg!("Top rail"), &mut s.top_rail),
+                (msg!("Handrail"), &mut s.handrails),
+                (msg!("Intermediate rail"), &mut s.rails),
+                (msg!("Inner posts"), &mut s.inner_posts),
                 (msg!("Balusters"), &mut s.balusters),
                 (msg!("Panels"), &mut s.panels),
             ] {
                 ui.checkbox(on, t(name));
             }
+            preview(ui, 64., |p| {
+                if s.panels {
+                    for x in [13., 65.] {
+                        p.rect([x, 24.], [x + 49., 30.], p.guide.gamma_multiply(0.12));
+                    }
+                }
+                if s.balusters {
+                    for i in [1, 2, 3, 5, 6, 7] {
+                        let x = 12. + i as f32 * 13.;
+                        p.rect([x - 1., 25.], [x + 1., 29.], p.fill);
+                    }
+                }
+                for (on, x) in [(s.posts, 12.), (s.inner_posts, 64.), (s.posts, 116.)] {
+                    if on {
+                        p.rect([x - 3., 22.], [x + 3., 32.], p.fill);
+                    }
+                }
+                for (on, y) in [(s.top_rail, 19.), (s.rails, 34.), (s.handrails, 42.)] {
+                    if on {
+                        p.line([9., y], [119., y]);
+                    }
+                }
+            });
         });
     });
 }

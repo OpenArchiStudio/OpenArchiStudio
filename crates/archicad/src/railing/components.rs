@@ -5,7 +5,7 @@ use super::{Data, Id, Result, Session, construct, json, require, segment_fields}
 use crate::{Params, Project, Records};
 use openarchistudio_core::{
     geom::P2,
-    model::{MAX_BALUSTERS, PartShape, PostKind, PostPart, RailPart, RailingType, Transition},
+    model::{MAX_BALUSTERS, PartShape, PostKind, PostPart, RailPart, RailRole, RailingType, Transition},
     railings::{self, Ground, Piece, Which},
 };
 use std::collections::HashSet;
@@ -125,9 +125,10 @@ impl Section {
         }
     }
 
-    fn rail(self, name: &str, offset: f64, height: f64) -> RailPart {
+    fn rail(self, name: &str, role: RailRole, offset: f64, height: f64) -> RailPart {
         RailPart {
             name: name.into(),
+            role,
             offset,
             height,
             shape: self.shape,
@@ -449,17 +450,17 @@ fn rail_group(project: &Project<'_>, segment: Id, owner: P2, offset: f64, height
             let (origin, params) = symbol(db, id, kind)?;
             require(origin.dist(owner) <= POINT_TOLERANCE, "shifted rail")?;
             let part = Section::new(params.get("ac_railwidth"), params.get("ac_railheight"), params.get("iprofile"))?;
-            let (label, z) = match kind {
-                "toprail" => ("Top Rail", height),
-                "handrail" => ("Handrail", section_height(v, true)?),
-                _ => ("Rail", section_height(v, false)?),
+            let (label, role, z) = match kind {
+                "toprail" => ("Top Rail", RailRole::Top, height),
+                "handrail" => ("Handrail", RailRole::Handrail, section_height(v, true)?),
+                _ => ("Rail", RailRole::Intermediate, section_height(v, false)?),
             };
             let reference = params.get("ac_rail_boundingbox_top");
             row.uncertain_links |=
                 if kind == "rail" { part.shape != PartShape::Rectangle || reference != part.depth / 2. } else { reference != 0. };
             let z = z + reference;
             require(z > 0. && z <= height, "unsupported rail anchor")?;
-            group.push((id, part.finish(project, &params, "boverriderailsurface", "matrail").rail(label, offset, z)));
+            group.push((id, part.finish(project, &params, "boverriderailsurface", "matrail").rail(label, role, offset, z)));
         }
         if kind == "toprail" {
             require(group.len() == 1 && group[0].1.height == height, "missing top rail")?;
@@ -621,7 +622,10 @@ mod tests {
         let post = Section::new(44., 44., 2.).unwrap();
         let bar = Section::new(16., 16., 2.).unwrap();
         let off = -30.;
-        let rails = vec![post.clone().rail("Top Rail", off, 960.), Section::new(20., 15., 1.).unwrap().rail("Rail", off, 108.)];
+        let rails = vec![
+            post.clone().rail("Top Rail", RailRole::Top, off, 960.),
+            Section::new(20., 15., 1.).unwrap().rail("Rail", RailRole::Intermediate, off, 108.),
+        ];
         let row = Row {
             transition: Transition::Continuous,
             posts: vec![P2(0., off), P2(360., off), P2(540., off)],
@@ -682,13 +686,25 @@ mod tests {
         let make = |uncertain| {
             let (mut row, line) = sample();
             let rails = row.rails.as_mut().unwrap();
-            rails.insert(1, Section::new(32., 28., 1.).unwrap().rail("Grip", -30., 852.));
-            rails.push(Section::new(22., 14., 1.).unwrap().rail("Upper", -30., 227.));
+            rails.insert(1, Section::new(32., 28., 1.).unwrap().rail("Grip", RailRole::Handrail, -30., 852.));
+            rails.push(Section::new(22., 14., 1.).unwrap().rail("Upper", RailRole::Intermediate, -30., 227.));
             row.uncertain_links = uncertain;
             let t = native_type(&Session::new(), row, line.clone(), 960.).unwrap();
             (t, line)
         };
         let (mut t, line) = make(false);
+        let visible = openarchistudio_core::model_options::RailingParts {
+            top_rail: false,
+            rails: false,
+            posts: false,
+            inner_posts: false,
+            balusters: false,
+            panels: false,
+            ..Default::default()
+        };
+        let parts = railings::build(&t, line.clone(), &Ground::none(), false);
+        let grips: Vec<_> = parts.iter().filter(|p| visible.shows(p.symbol)).collect();
+        assert!(!grips.is_empty() && grips.iter().all(|p| p.which == Which::Rail(1)));
         let heights = |t: &RailingType, which| {
             let parts = railings::build(t, line.clone(), &Ground::none(), false);
             let Piece::Tube(g) = &parts.iter().find(|p| p.which == Which::Post(which)).unwrap().piece else { panic!("no upright") };
@@ -801,6 +817,7 @@ mod tests {
         let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
         assert!(left_out.is_empty());
         assert_eq!(m.types.railing[&name], t);
+        assert_eq!((t.rails[0].role, t.rails[1].role), (RailRole::Top, RailRole::Intermediate));
         let key = crate::native_guid(source);
         let count = |m: &Model| {
             let Some(Element::Railing(r)) = m.elements.get(key) else { panic!("missing railing") };

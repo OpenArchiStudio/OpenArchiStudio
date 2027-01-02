@@ -6852,7 +6852,7 @@ pub(crate) fn plan_raw(
             // A railing of this level, the one below or the one above, as its type's plan says; another level's the plan
             // sees from above, in projection or in its underlay, as its plan below says.
             Element::Railing(rl) => {
-                if !railing(&mut d, m, rl, m.level_of(e), level, range.cut, &stair_subs.railing, false) {
+                if !railing(&mut d, m, rl, m.level_of(e), level, range.cut, &stair_subs, false) {
                     let z = stairs::railing(m, rl)
                         .into_iter()
                         .map(|(_, z)| z)
@@ -6861,7 +6861,7 @@ pub(crate) fn plan_raw(
                         if range.under(z.1) {
                             underlay.insert(id);
                         }
-                        railing(&mut d, m, rl, m.level_of(e), level, range.cut, &stair_subs.railing, true);
+                        railing(&mut d, m, rl, m.level_of(e), level, range.cut, &stair_subs, true);
                     }
                 }
             }
@@ -8949,6 +8949,7 @@ pub(crate) struct StairSubs {
     ceiling: bool,
     /// Which of a railing's parts' subcategories ([`crate::graphics::RAILING_SUBS`]) it hides.
     railing: [bool; 4],
+    symbols: crate::model_options::RailingParts,
     fade: crate::graphics::Fade,
 }
 
@@ -8960,7 +8961,7 @@ impl StairSubs {
         let members = m.model_options.plan_parts(own.and_then(|g| g.model_options_id));
         let mut out = StairSubs {
             hidden: members.stair.symbols().map(|show| !show),
-            railing: members.railing.symbols().map(|show| !show),
+            symbols: members.railing,
             ceiling: members.stair.ceiling,
             fade,
             ..StairSubs::default()
@@ -9576,7 +9577,7 @@ fn ramp_below(d: &mut Drawing, m: &Model, r: &Ramp, range: &PlanRange) -> bool {
 /// in its hidden one, as the way it is shown says; `far`, a level further down the plan sees, as on the level below.
 /// Whether it is one the plan shows by its type (on its level or the next).
 #[allow(clippy::too_many_arguments)]
-fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Guid, cut: f64, off: &[bool; 4], far: bool) -> bool {
+fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Guid, cut: f64, subs: &StairSubs, far: bool) -> bool {
     let Some(on) = on else { return false };
     let t = m.types.railing.get(&rl.type_name);
     let ways = t.map(|t| t.plan).unwrap_or_default();
@@ -9607,8 +9608,9 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
         }
     };
     let mut parts = crate::railings::parts(m, rl);
-    // What the view hides of its parts, by their subcategories.
-    parts.retain(|p| !off.get(p.at.kind as usize).copied().unwrap_or(false));
+    // Keep every support when dividing bays and resolving rail heights.
+    // Only the finished plan symbols are subject to the view filters.
+    parts.retain(|p| subs.symbols.shows(p.symbol) && !subs.railing.get(p.at.kind as usize).copied().unwrap_or(false));
     // Posts, balusters and panels first; over the cut plane none of them shows (a railing seen from above is its rails).
     for part in &parts {
         match &part.piece {

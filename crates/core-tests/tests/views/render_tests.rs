@@ -962,8 +962,11 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     parts.stair.headroom = true;
     parts.stair.schematic = true;
     parts.railing.detail = PartDetail::Schematic;
+    parts.railing.top_rail = false;
+    parts.railing.handrails = false;
     parts.railing.rails = false;
     parts.railing.posts = false;
+    parts.railing.inner_posts = false;
     parts.railing.balusters = false;
     parts.railing.panels = false;
     m.model_options.sets.insert(full, Combination { name: "Full".into(), ..Default::default() });

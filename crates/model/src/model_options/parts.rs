@@ -82,19 +82,41 @@ impl StairParts {
 #[serde(deny_unknown_fields, default)]
 pub struct RailingParts {
     pub detail: PartDetail,
+    pub top_rail: bool,
+    pub handrails: bool,
     pub rails: bool,
     pub posts: bool,
+    pub inner_posts: bool,
     pub balusters: bool,
     pub panels: bool,
 }
 impl Default for RailingParts {
     fn default() -> Self {
-        Self { detail: PartDetail::Full, rails: true, posts: true, balusters: true, panels: true }
+        Self {
+            detail: PartDetail::Full,
+            top_rail: true,
+            handrails: true,
+            rails: true,
+            posts: true,
+            inner_posts: true,
+            balusters: true,
+            panels: true,
+        }
     }
 }
 impl RailingParts {
-    pub fn symbols(self) -> [bool; 4] {
-        [self.rails, self.posts, self.balusters, self.panels]
+    pub fn shows(self, symbol: crate::railings::Symbol) -> bool {
+        use crate::model::RailRole;
+        use crate::railings::Symbol;
+        match symbol {
+            Symbol::Rail(RailRole::Top) => self.top_rail,
+            Symbol::Rail(RailRole::Handrail) => self.handrails,
+            Symbol::Rail(RailRole::Intermediate) => self.rails,
+            Symbol::Post => self.posts,
+            Symbol::InnerPost => self.inner_posts,
+            Symbol::Baluster => self.balusters,
+            Symbol::Panel => self.panels,
+        }
     }
 }
 

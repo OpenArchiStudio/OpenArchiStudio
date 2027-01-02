@@ -5333,8 +5333,9 @@ fn starter_railings(m: &mut Model, language: Language) {
         ..Material::default()
     };
     m.materials.entry(RAILING_GREY.into()).or_insert(paint);
-    let rail = |name: &str, size: f64, height: f64, extend: f64| RailPart {
+    let rail = |name: &str, role, size: f64, height: f64, extend: f64| RailPart {
         name: name.into(),
+        role,
         width: size,
         depth: size,
         height,
@@ -5343,7 +5344,7 @@ fn starter_railings(m: &mut Model, language: Language) {
         material: RAILING_GREY.into(),
         ..RailPart::default()
     };
-    let top = || rail("Top Rail", 50.0, 1000.0, 100.0);
+    let top = || rail("Top Rail", RailRole::Top, 50.0, 1000.0, 100.0);
     let post = || PostPart {
         name: "Post".into(),
         kind: PostKind::Post,
@@ -5369,7 +5370,7 @@ fn starter_railings(m: &mut Model, language: Language) {
     let stick = RailingType {
         height: 1000.0,
         spacing: 120.0,
-        rails: vec![top(), rail("Rail", 40.0, 150.0, 0.0)],
+        rails: vec![top(), rail("Rail", RailRole::Intermediate, 40.0, 150.0, 0.0)],
         posts: vec![baluster, post()],
         ..RailingType::default()
     };
@@ -5421,6 +5422,16 @@ pub enum PartShape {
     Circle,
 }
 
+/// What a rail does stays the same when its type or height is edited.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RailRole {
+    Top,
+    Handrail,
+    #[default]
+    Intermediate,
+}
+
 /// A rail along a railing: `name`d, so posts and balusters can stand on it or go up to it; its section `width` across
 /// and `depth` high (a circle's diameter is its width); its top `height` over what the railing runs along, `offset` mm
 /// to the left of the railing's line, going along it; of `material` ("" for the railing's grey).
@@ -5428,6 +5439,8 @@ pub enum PartShape {
 #[serde(deny_unknown_fields)]
 pub struct RailPart {
     pub name: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub role: RailRole,
     #[serde(default)]
     pub shape: PartShape,
     pub width: f64,

@@ -119,7 +119,7 @@ fn top_rail(project: &Project<'_>, owner: Id, height: f64) -> Result<Option<Rail
     let mut section = Section::new(params.get("ac_railwidth"), params.get("ac_railheight"), params.get("iprofile"))?;
     section.material = material(project, &params, "rail")?;
     let offset = db.get(owner).mm(segment_fields(db.get(owner))? + 8)?;
-    Ok(Some(section.rail("Top Rail", offset, height)))
+    Ok(Some(section.rail("Top Rail", RailRole::Top, offset, height)))
 }
 
 #[derive(Default)]
@@ -393,6 +393,7 @@ mod tests {
         let pieces = railings::parts(&m, r);
         assert_eq!(pieces.iter().filter(|p| p.which == Which::Panel && p.material == "Frosted glass").count(), 2);
         assert_eq!(pieces.iter().filter(|p| matches!(p.which, Which::Post(_))).count(), 1);
+        assert_eq!(pieces.iter().filter(|p| p.symbol == railings::Symbol::InnerPost).count(), 1);
         let mut panel = row.kind.panel.unwrap();
         panel.thickness = 22.;
         s.execute("type", &json!({"category":"railing","name":name,"panel":panel})).unwrap();

@@ -12,8 +12,8 @@ use egui::{
 };
 use openarchistudio_core::geom::P2;
 use openarchistudio_core::model::{
-    Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailingPartKind, RailingType,
-    Scope, Transition,
+    Element, Id, Model, PanelPart, ParameterKind, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailRole, RailingPartKind,
+    RailingType, Scope, Transition,
 };
 use openarchistudio_core::railings::{self, Piece, Which};
 use openarchistudio_core::units::Units;
@@ -123,7 +123,8 @@ impl RailingEditor {
         let name = Self::fresh("Rail", self.rails.iter().map(|r| r.name.clone()));
         let below = self.rails.iter().map(|r| r.height).fold(f64::MAX, f64::min);
         let height = if below == f64::MAX { 1000.0 } else { (below / 2.0).max(100.0) };
-        self.rails.push(RailPart { name, width: 40.0, depth: 40.0, height, ..RailPart::default() });
+        let role = if self.rails.is_empty() { RailRole::Top } else { RailRole::Intermediate };
+        self.rails.push(RailPart { name, role, width: 40.0, depth: 40.0, height, ..RailPart::default() });
         self.selected = Some(Which::Rail(self.rails.len() - 1));
     }
 
@@ -301,6 +302,18 @@ impl RailingEditor {
                         if ui.add(TextEdit::singleline(&mut r.name).desired_width(190.0)).lost_focus() && r.name != was {
                             renamed = Some((was.clone(), r.name.clone()));
                         }
+                    });
+                    row(ui, msg!("Role"), |ui| {
+                        pick(
+                            ui,
+                            "rail-role",
+                            &mut r.role,
+                            &[
+                                (RailRole::Top, t(msg!("Top rail")).to_string()),
+                                (RailRole::Handrail, t(msg!("Handrail")).to_string()),
+                                (RailRole::Intermediate, t(msg!("Intermediate rail")).to_string()),
+                            ],
+                        );
                     });
                 });
                 hint(ui, msg!("Posts and balusters can go up to a rail by its name."));

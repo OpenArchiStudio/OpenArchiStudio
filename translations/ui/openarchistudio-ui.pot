@@ -12825,6 +12825,11 @@ msgstr ""
 msgid "Handle Height"
 msgstr ""
 
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Handrail"
+msgstr ""
+
 #: crates/ui-egui/src/orbit/morphs.rs
 msgid "Hard edge"
 msgstr ""
@@ -13949,6 +13954,10 @@ msgstr ""
 msgid "Inner Sill"
 msgstr ""
 
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Inner posts"
+msgstr ""
+
 #: crates/ui-egui/src/editor/selection.rs
 #: crates/ui-egui/src/lib.rs
 #: crates/ui-rune/src/messages.rs
@@ -14196,6 +14205,11 @@ msgstr ""
 
 #: crates/ui-egui/src/attributes.rs
 msgid "Interior face"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Intermediate rail"
 msgstr ""
 
 #: crates/model/src/coordinates.rs
@@ -22718,7 +22732,6 @@ msgstr ""
 
 #: crates/parametric/src/graphics.rs
 #: crates/ui-egui/src/railingtype.rs
-#: crates/ui-egui/src/select_title_block/sketch.rs
 msgid "Rails"
 msgstr ""
 
@@ -24200,6 +24213,7 @@ msgstr ""
 #: crates/model/src/schedule.rs
 #: crates/ui-egui/src/framing_ui.rs
 #: crates/ui-egui/src/properties.rs
+#: crates/ui-egui/src/railingtype.rs
 #: crates/ui-rune/src/props/table.rs
 #: crates/ui-rune/src/ui/types.rs
 msgid "Role"
@@ -30927,6 +30941,11 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs
 #: crates/ui-egui/src/stairsettings.rs
 msgid "Top offset"
+msgstr ""
+
+#: crates/ui-egui/src/railingtype.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
+msgid "Top rail"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs

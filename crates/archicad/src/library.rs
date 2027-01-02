@@ -111,16 +111,16 @@ fn component_options(v: Data<'_>, count_at: usize, mut partial: impl FnMut(&str)
             2 => PartDetail::Simplified,
             _ => PartDetail::Schematic,
         };
-        // Posts and inner posts share one drawing category. Likewise
-        // top rails, handrails and intermediate rails.
+        // The plan switches are independent of both 3D detail and
+        // the broader drawing categories for rails and posts.
         let mask = bytes[61];
-        railing.posts = mask & 0x11 != 0;
-        railing.rails = mask & 0x0e != 0;
+        railing.posts = mask & 1 != 0;
+        railing.top_rail = mask & 2 != 0;
+        railing.handrails = mask & 4 != 0;
+        railing.rails = mask & 8 != 0;
+        railing.inner_posts = mask & 0x10 != 0;
         railing.balusters = mask & 0x20 != 0;
         railing.panels = mask & 0x40 != 0;
-        if !matches!(mask & 0x11, 0 | 0x11) || !matches!(mask & 0x0e, 0 | 0x0e) {
-            partial("individual railing symbols combined into post and rail groups");
-        }
     } else {
         partial("unsupported railing component settings");
     }

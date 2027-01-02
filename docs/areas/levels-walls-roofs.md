@@ -442,7 +442,11 @@ stretch a straight prism of the section, level across (unturned up an upright st
 (`path::stretches`), so a bend that turns in plan and in slope at once is a clean mitre, each side closed on it. A new project has three railing types (`model::starter_railings`): Railing - 1000mm, the plain one a railing takes
 when none is named; Stick Railing - 1000mm, a top rail, a rail 150 up with balusters standing on it and a post every third
 tread; and Panel Railing - 1000mm, glass between the same posts; both of RAL 7035 Light grey, a material of their own. A railing type stacks its parts (`railings.rs`, the desktop's Edit Railing):
-named rails, each a rectangle or a circle, its top `height` over the line and `offset` to its left; posts on the host at the
+named rails, each a rectangle or a circle, its top `height` over the line and `offset` to its left.
+Each rail has a `role` of `top`, `handrail` or `intermediate` (the default for an explicit rail).
+The plan can hide each role separately, even after a rename. It can also hide posts placed at a spacing
+between supports independently of the supports. These switches leave the bays, panel extents and physical solids unchanged.
+The host carries posts at the
 ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
 underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). Its `height` is worked out, the top of its highest rail; a type
