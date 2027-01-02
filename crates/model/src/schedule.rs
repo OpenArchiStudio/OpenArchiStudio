@@ -124,7 +124,7 @@ pub enum Op {
 }
 
 /// A schedule keeps the elements whose `field` holds `op` to `value` (text in any case).
-/// Equals also accepts a nonempty array of alternative text values for this one field.
+/// Equals and Contains also accept a nonempty array of alternative text values for this one field.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Filter {
@@ -1376,7 +1376,9 @@ pub fn holding(k: Kind) -> &'static str {
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(index) = &sc.sheet_index
         && (!(sc.category() == "sheet"
-            || (matches!(sc.category().as_str(), "room" | "region" | "finish") && index.sheets.is_empty() && index.folder.is_none()))
+            || (matches!(sc.category().as_str(), "room" | "region" | "finish" | "wall")
+                && index.sheets.is_empty()
+                && index.folder.is_none()))
             || index.title.chars().count() > MAX_TEXT
             || index.font.chars().count() > MAX_TEXT
             || !(0.1..=100.).contains(&index.size)
@@ -1519,8 +1521,11 @@ fn check_filter(flt: &Filter, kinds: &BTreeMap<&str, Kind>, unknown: &dyn Fn(&st
             Value::String(s) => s.chars().count() <= MAX_TEXT,
             v => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
         },
-        (Op::Equals, Kind::Text, Value::Array(values)) => {
-            (1..=MAX_FIELDS).contains(&values.len()) && values.iter().all(|v| v.as_str().is_some_and(|s| s.chars().count() <= MAX_TEXT))
+        (Op::Equals | Op::Contains, Kind::Text, Value::Array(values)) => {
+            (1..=MAX_FIELDS).contains(&values.len())
+                && values
+                    .iter()
+                    .all(|v| v.as_str().is_some_and(|s| (flt.op == Op::Equals || !s.is_empty()) && s.chars().count() <= MAX_TEXT))
         }
         (_, Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
         (_, Kind::YesNo, Value::Bool(_)) => true,
@@ -2316,11 +2321,15 @@ fn sum<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
 fn keeps(f: &Filter, v: &Value, kind: Option<Kind>, units: Units) -> bool {
     let empty = v.is_null() || v.as_str() == Some("");
     let text = |v: &Value| cell(v).to_lowercase();
-    if f.op == Op::Equals
+    if matches!(f.op, Op::Equals | Op::Contains)
         && let Value::Array(values) = &f.value
     {
         let actual = text(v);
-        return !empty && values.iter().any(|value| text(value) == actual);
+        return !empty
+            && values.iter().any(|value| {
+                let term = text(value);
+                if f.op == Op::Contains { actual.contains(&term) } else { actual == term }
+            });
     }
     let (a, b) = (text(v), text(&f.value));
     let numbers = (v.as_f64(), f.value.as_f64(), kind.filter(|k| *k != Kind::Text));

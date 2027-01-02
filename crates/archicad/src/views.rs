@@ -5,6 +5,7 @@ mod index;
 mod rooms;
 mod sections;
 mod titles;
+mod wall_lists;
 
 use super::*;
 use openarchistudio_core::{
@@ -2135,6 +2136,8 @@ impl Project<'_> {
                             .and_then(|scheme| {
                                 if tag == b"RUSD" {
                                     self.finish_schedule(id, &data, scheme)
+                                } else if let Ok(criteria) = rooms::criteria(scheme, 1.) {
+                                    self.wall_schedule(id, &data, scheme, criteria)
                                 } else {
                                     zones.schedule(self, id, &data, scheme)
                                 }

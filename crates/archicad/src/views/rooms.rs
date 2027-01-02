@@ -347,12 +347,12 @@ fn quantity(
     })
 }
 
-fn criteria(b: Data<'_>, kind: f64) -> Result<(usize, usize)> {
+pub(super) fn criteria(b: Data<'_>, kind: f64) -> Result<(usize, usize)> {
     let dialect = schedules::Criteria::new(b)?;
     let name = b.int(81)?;
-    require(name <= 65536, "room scheme name")?;
+    require(name <= 65536, "schedule name")?;
     let code = b.int(87 + 2 * name)?;
-    require(code <= 65536, "room scheme code")?;
+    require(code <= 65536, "schedule code")?;
     let offset = 2 * (name + code);
     let at = 153 + offset;
     let count = b.int(140 + offset)?;
