@@ -744,6 +744,24 @@ fn a_window_s_own_sill_board_reaches_the_frame_in_a_recess_of_the_wall() {
 }
 
 #[test]
+fn an_inner_board_keeps_its_extension_past_both_widened_jambs() {
+    let (mut s, _, o) = with_board(-50.0, "S");
+    for shape in ["straight", "splayed"] {
+        change(&mut s, json!({"inner_reveal": {"widen": 90, "shape": shape}}));
+        // Half of the window, the widened reveal and the board's extension total 720 mm.
+        for side in [-1.0, 1.0] {
+            let x = 3000.0 + side * 715.3;
+            assert_eq!(window_at(&s, o, x, -195.3, 888.0), ["Test concrete"]);
+            assert!(solid_at(&s, x, -195.3, 888.0).is_empty());
+            assert!(window_at(&s, o, 3000.0 + side * 725.3, -195.3, 888.0).is_empty());
+        }
+    }
+    run(&mut s, "modify", json!({"id": o, "flip_facing": true}));
+    assert_eq!(window_at(&s, o, 3625.3, 195.3, 888.0), ["Test concrete"]);
+    assert!(window_at(&s, o, 3715.3, 195.3, 888.0).is_empty());
+}
+
+#[test]
 fn the_surround_s_sill_takes_the_place_of_a_window_s_own_board() {
     let (mut s, w, o) = with_board(-50.0, "S");
     let sill = json!({"material": "Test block", "thickness": 40, "overhang": 50});

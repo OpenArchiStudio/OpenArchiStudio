@@ -396,7 +396,7 @@ pub fn frame(m: &Model, e: &Element) -> Option<[f64; 2]> {
     let (ext, int) = walls::faces(m, w);
     let (axis, z) = (w.axis(), (hole.bottom + hole.top) / 2.0);
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for piece in m.opening_pieces(e).iter().filter(|p| p.bottom < z && z < p.top) {
+    for piece in m.opening_frame_pieces(e).iter().filter(|p| p.bottom < z && z < p.top) {
         for ring in level_outlines(&piece.tris, z) {
             let ring: Vec<P2> = ring.into_iter().map(|q| axis.project(q)).map(|(s, off)| P2(s, off)).collect();
             for [a, b] in [[hole.s0 - 1.0, hole.s0 + JAMB], [hole.s1 - JAMB, hole.s1 + 1.0]] {
@@ -821,16 +821,14 @@ fn past([lo, hi]: [f64; 2], (ext, int): (f64, f64)) -> Option<bool> {
     (out != into).then_some(out)
 }
 
-/// Where the edge of `piece`, an object's own sill board, is across a wall `half` its thickness either side, in the object's axes:
-/// past the wall's face, wherever the frame is. None for any other piece, or where a frame moved by `offset` passes that edge.
-pub(crate) fn board_edge(piece: &Piece, half: f64, offset: f64) -> Option<f64> {
+/// The projecting edge and the edge at the frame of an object's sill board, in the object's axes.
+pub(crate) fn board_edges(piece: &Piece, half: f64) -> Option<[f64; 2]> {
     if half <= 0.0 || piece.top > LEAST {
         return None;
     }
     let [lo, hi] = boxed(piece)?;
     let (lo, hi) = (lo[1], hi[1]);
-    let (edge, frame) = if past([lo, hi], (half, -half))? { (hi, lo) } else { (lo, hi) };
-    ((edge - frame) * (edge - frame - offset) > 0.0).then_some(edge)
+    Some(if past([lo, hi], (half, -half))? { [hi, lo] } else { [lo, hi] })
 }
 
 /// A sill board of a door's or a window's own object, under its opening and past one face of the wall: along the wall, across it

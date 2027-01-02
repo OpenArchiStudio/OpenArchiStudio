@@ -35,7 +35,8 @@ under its head, the lintel over it and the sills under it. Archicad turns a comp
 - **A window's own sill board**, such as the library windows' `Sill Board`, needs no surround. Any flat box of a door's or a
   window's object that lies under the opening and goes past one face of the wall is one (`surround::own_boards`). The wall is cut
   where it stands, so it is seen as far as the frame. With a `frame_offset` the end by the frame moves and the edge keeps its
-  distance from the wall's face (`surround::board_edge`). Where the surround has a sill
+  distance from the wall's face (`surround::board_edges`). At a widened inner reveal the board reaches both finished jambs
+  and keeps its set extension past each. A board facing outside keeps its original width. Where the surround has a sill
   on that side, the object's board isn't built and the surround's takes its place (`surround::sill_from`): there is one sill a side,
   and the window's settings say so. Curved and slanted walls and curtain walls aren't cut. For a straight, upright layered wall
   with rectangular openings and no attachments or solid operations, IFC and material takeoff include the recess even when

@@ -5680,6 +5680,8 @@ struct EvaluatedOpening<'a> {
 #[derive(Clone, Copy)]
 enum OpeningView {
     All,
+    /// Measure the frame before fitting any sill boards to the reveal.
+    Frame,
     Marks(crate::graphics::Detail),
     Plan { detail: crate::graphics::Detail, symbolic: bool },
 }
@@ -9337,6 +9339,7 @@ impl Model {
             let depth = self.opening_depth_at(self.wall(o.host)?, o.offset);
             let values = self.derived.opening_values(&self.objects, &self.model_options, o, (depth, size)).ok()?;
             let marks = match view {
+                OpeningView::Frame => Ok(Vec::new()),
                 OpeningView::All => self.insert_symbols(o, (depth, size), || f.marks_tagged(&values)).map(Arc::unwrap_or_clone),
                 OpeningView::Marks(d) | OpeningView::Plan { detail: d, .. } => f.marks_in(&values, d),
             };
@@ -9364,34 +9367,44 @@ impl Model {
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
         let mirrored = fx * fy < 0.0;
         let half = self.wall(o.host).map_or(0.0, |w| self.opening_depth_at(w, o.offset)) / 2.0;
-        // Where the opening's surround has a sill, the object's own board on that side gives way to it.
-        let replaced = |pc: &Piece| {
-            o.object.is_some()
-                && !self.types.opening_surround.is_empty()
-                && crate::surround::board_edge(pc, half, 0.0)
-                    .is_some_and(|edge| crate::surround::sill_from(self, e, fy * edge > 0.0).is_some())
-        };
+        let fit_boards = !matches!(view, OpeningView::Frame) && o.object.is_some() && !self.types.opening_surround.is_empty();
         let pieces = pieces
             .into_iter()
-            .filter(|pc| !replaced(pc))
-            .map(|mut pc| {
+            .filter_map(|mut pc| {
+                let board = crate::surround::board_edges(&pc, half);
+                let mut wider = 0.0;
+                if fit_boards && let Some([edge, _]) = board {
+                    let outer = fy * edge > 0.0;
+                    if crate::surround::sill_from(self, e, outer).is_some() {
+                        return None;
+                    }
+                    // Keep the board's extension past each finished jamb. Only the room side widens.
+                    if !outer && pc.outline.iter().any(|q| q.0 < 0.0) && pc.outline.iter().any(|q| q.0 > 0.0) {
+                        wider = crate::surround::widened(self, e);
+                    }
+                }
                 // The frame moves in the wall; the edge of a sill board is measured from the wall's face, and stays.
-                let edge = crate::surround::board_edge(&pc, half, fy * o.frame_offset);
+                let edge = board.and_then(|[edge, frame]| {
+                    let span = edge - frame;
+                    (span * (span - fy * o.frame_offset) > 0.0).then_some(edge)
+                });
+                let along = |x: f64| fx * (x + x.signum() * wider) + 0.0;
                 let across = |y: f64| fy * y + if edge.is_some_and(|e| (y - e).abs() < 1e-6) { 0.0 } else { o.frame_offset };
-                let flip = |p: [f64; 3]| [fx * p[0] + 0.0, across(p[1]), p[2]];
+                let flip = |p: [f64; 3]| [along(p[0]), across(p[1]), p[2]];
                 pc.map_texture(flip, mirrored);
                 let tris =
                     pc.tris.iter().map(|[a, b, c]| if mirrored { [flip(*a), flip(*c), flip(*b)] } else { [flip(*a), flip(*b), flip(*c)] });
-                let outline: Vec<P2> = pc.outline.iter().map(|q| P2(fx * q.0 + 0.0, across(q.1))).collect();
+                let outline: Vec<P2> = pc.outline.iter().map(|q| P2(along(q.0), across(q.1))).collect();
                 let holes = pc
                     .holes
                     .iter()
                     .map(|h| {
-                        let h: Vec<P2> = h.iter().map(|q| P2(fx * q.0 + 0.0, across(q.1))).collect();
+                        let h: Vec<P2> = h.iter().map(|q| P2(along(q.0), across(q.1))).collect();
                         if mirrored { h.into_iter().rev().collect() } else { h }
                     })
                     .collect();
-                Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
+                let outline = if mirrored { outline.into_iter().rev().collect() } else { outline };
+                Some(Piece { tris: tris.collect(), outline, holes, ..pc })
             })
             .collect();
         let marks = marks.into_iter().map(|(k, sub, ink)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + o.frame_offset)), sub, ink)).collect();
@@ -9436,19 +9449,28 @@ impl Model {
     /// A door's or window's object's solids where it stands, in the model's own axes: each form's triangles, its
     /// outline seen from above, and what it reaches from and to, over the level.
     pub fn opening_pieces(&self, e: &Element) -> Vec<Piece> {
+        self.opening_pieces_in(e, OpeningView::All)
+    }
+
+    /// The reveal depends on the frame, so measuring it must not fit the board to that same reveal.
+    pub(crate) fn opening_frame_pieces(&self, e: &Element) -> Vec<Piece> {
+        self.opening_pieces_in(e, OpeningView::Frame)
+    }
+
+    fn opening_pieces_in(&self, e: &Element, view: OpeningView) -> Vec<Piece> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-        let (Some((pieces, _)), Some(placed)) = (self.opening_local(e), self.opening_placement(o)) else { return Vec::new() };
+        let (Some((pieces, _)), Some(placed)) = (self.opening_local_at(e, view), self.opening_placement(o)) else { return Vec::new() };
         pieces.iter().map(|pc| placed.piece(pc)).collect()
     }
 
-    /// Whether the object of `o` has a sill board of its own ([`crate::surround::board_edge`]), from its kept solids: no copy is
+    /// Whether the object of `o` has a sill board of its own ([`crate::surround::board_edges`]), from its kept solids: no copy is
     /// made of them, as every wall asks it of every opening.
     pub(crate) fn opening_board(&self, o: &Opening) -> bool {
         let Some((f, w)) = o.object.as_ref().and_then(|n| self.objects.get(n)).zip(self.wall(o.host)) else { return false };
         let at = (self.opening_depth_at(w, o.offset), self.fitted(o));
         let Ok(values) = self.derived.opening_values(&self.objects, &self.model_options, o, at) else { return false };
         let Ok(pieces) = self.opening_body(o, at, || f.pieces(&values)) else { return false };
-        pieces.iter().any(|p| crate::surround::board_edge(p, at.0 / 2.0, 0.0).is_some())
+        pieces.iter().any(|p| crate::surround::board_edges(p, at.0 / 2.0).is_some())
     }
 
     /// The marks a door's or window's object draws in plan, where it stands, each with the subcategory it is drawn in
