@@ -3381,6 +3381,62 @@ fn coordinate_overflow_selects_plan_axes_and_retains_the_turn_before_a_pop() {
 }
 
 #[test]
+fn coordinate_overflow_keeps_the_pivot_and_angle_of_each_model_turn_together() {
+    let shared = Shared { on: true, ..Shared::default() };
+    let mut paths: Paths = (1..=9).map(|i| (format!("(Side)=({i})"), vec![Frame::default(); i.max(2)])).collect();
+    for (i, (_, stack)) in paths.iter_mut().take(2).enumerate() {
+        let mut frame = Frame::default();
+        frame.at[1] = format!("Pivot_{i}");
+        frame.model_transform("rotx", &[format!("Pitch_{i}")]).unwrap();
+        stack[0] = frame.clone();
+        frame.at[1] = format!("Offset_{i}");
+        frame.model_transform("rotz", &[format!("Yaw_{i}")]).unwrap();
+        stack[1] = frame;
+    }
+    for op in ["roty", "mulz", "none"] {
+        let mut changed = paths.clone();
+        let frame = &mut changed[0].1[1];
+        frame.transforms.pop();
+        if op != "none" {
+            frame.model_transform(op, &["Other".into()]).unwrap();
+        }
+        assert_eq!(collapse(&shared, changed).err().as_deref(), Some("conditional coordinate limit"));
+    }
+    let (_, mut kept) = collapse(&shared, paths).unwrap();
+    assert_eq!(kept.len(), 8);
+    let (_, stack) = &mut kept[0];
+    let after = stack.pop().unwrap();
+    let before = stack.pop().unwrap();
+    assert_eq!(before.transforms.len(), 1);
+    assert_eq!(after.transforms.len(), 2);
+    assert_eq!(before.transforms[0], after.transforms[0]);
+    for (side, delta) in [(1., 0.), (2., 1.)] {
+        let read = |s: &str| {
+            openarchistudio_oas::formula::eval(s, &mut |name| match name {
+                "Side" => Ok(side),
+                "Pivot_0" => Ok(40.),
+                "Pivot_1" => Ok(41.),
+                "Offset_0" => Ok(65.),
+                "Offset_1" => Ok(66.),
+                "Pitch_0" => Ok(-20.),
+                "Pitch_1" => Ok(-19.),
+                "Yaw_0" => Ok(85.),
+                "Yaw_1" => Ok(86.),
+                _ => Err(name.to_owned()),
+            })
+            .unwrap()
+        };
+        let turns = &after.transforms;
+        assert_eq!(read(&before.at[1]), 40. + delta);
+        assert_eq!(read(&after.at[1]), 65. + delta);
+        assert_eq!(read(turns[0]["turn"]["origin"][1].as_str().unwrap()), 40. + delta);
+        assert_eq!(read(turns[0]["turn"]["degrees"].as_str().unwrap()), -20. + delta);
+        assert_eq!(read(turns[1]["turn"]["origin"][1].as_str().unwrap()), 65. + delta);
+        assert_eq!(read(turns[1]["turn"]["degrees"].as_str().unwrap()), 85. + delta);
+    }
+}
+
+#[test]
 fn coordinate_paths_merge_only_translations_and_keep_the_popped_frame() {
     let mut paths: Paths = (1..=9).map(|i| (format!("(Side)=({i})"), vec![Frame::default(); i.max(2)])).collect();
     paths[0].1[0].at[0] = "Left".into();

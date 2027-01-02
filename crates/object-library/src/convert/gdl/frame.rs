@@ -307,12 +307,52 @@ impl Frame {
         Some(frame)
     }
 
-    /// Two variable plan turns in the same basis. Select the actual pair
-    /// of axes, not an interpolation of the angles. The circle and text
-    /// directions have to follow the same choice. A mirror or a change
-    /// of scale still requires separate frames.
+    /// Two model branches can turn around parallel lines through different
+    /// points. Keep the order and axis of each deferred turn and select
+    /// the pivot, angle and final offset with the same branch condition.
+    fn model_turns(&self, test: &str, other: &Self) -> Option<Self> {
+        if self.transforms.len() != other.transforms.len() {
+            return None;
+        }
+        let select = |a: &mut Value, b: &Value| -> Option<()> {
+            if a != b {
+                let choice = limited(format!("if({test},{},{})", a.as_str()?, b.as_str()?)).ok()?;
+                *a = Value::String(choice);
+            }
+            Some(())
+        };
+        let mut frame = self.clone();
+        for (lhs, rhs) in frame.transforms.iter_mut().zip(&other.transforms) {
+            if lhs == rhs {
+                continue;
+            }
+            let (a, b) = (lhs.get_mut("turn")?, rhs.get("turn")?);
+            if a.get("axis")? != b.get("axis")? {
+                return None;
+            }
+            select(a.get_mut("degrees")?, b.get("degrees")?)?;
+            for i in 0..3 {
+                select(a.get_mut("origin")?.get_mut(i)?, b.get("origin")?.get(i)?)?;
+            }
+        }
+        for (a, b) in frame.at.iter_mut().zip(&other.at) {
+            if a != b {
+                *a = limited(format!("if({test},{a},{b})")).ok()?;
+            }
+        }
+        Some(frame)
+    }
+
+    /// For plan turns, select the actual axes and the corresponding arc
+    /// and text directions. Different scales and reflections stay separate.
     pub(super) fn or_turned(&self, test: &str, other: &Self) -> Option<Self> {
-        if self.axes != other.axes || self.transforms != other.transforms {
+        if self.axes != other.axes {
+            return None;
+        }
+        if self.plan.is_none() && other.plan.is_none() {
+            return self.model_turns(test, other);
+        }
+        if self.transforms != other.transforms {
             return None;
         }
         let mut frame = self.clone();
