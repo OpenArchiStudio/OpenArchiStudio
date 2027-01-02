@@ -375,7 +375,7 @@ pub(crate) fn styles(m: &Model, key: Guid, mut add: impl FnMut(Id, Override, boo
                     if let Some(p) = m.fill_patterns.get(n) {
                         // Uniform patterns include zero coverage. Only the
                         // background shows then, even on a coloured room.
-                        if p.coverage == Some(0.) {
+                        if p.ink_coverage() == Some(0.) {
                             if background == Some(Ink::Pen(0)) {
                                 style.fill = None;
                                 style.no_fill = Some(true);

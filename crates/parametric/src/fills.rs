@@ -114,6 +114,10 @@ pub struct FillPattern {
     /// Fraction of ink for a uniform fill. Zero leaves just the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coverage: Option<f64>,
+    /// Scale-free screen pattern, top row first and high bit on the left.
+    /// Paper uses its ink fraction when there is no physical repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitmap: Option<[u8; 8]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile: Option<SymbolTile>,
     #[serde(default)]
@@ -170,8 +174,12 @@ pub const MIN_SPACING: f64 = 0.05;
 pub const MAX_SPACING: f64 = 100_000.0;
 
 impl FillPattern {
+    pub fn ink_coverage(&self) -> Option<f64> {
+        self.bitmap.map(|bits| f64::from(u64::from_be_bytes(bits).count_ones()) / 64.).or(self.coverage)
+    }
+
     pub fn opacity(&self) -> u8 {
-        (255.0 * self.coverage.unwrap_or(1.)).round() as u8
+        (255.0 * self.ink_coverage().unwrap_or(1.)).round() as u8
     }
 
     pub fn is_solid(&self) -> bool {
@@ -212,6 +220,7 @@ impl FillPattern {
             drawn: self.drawn,
             usage: self.usage,
             coverage: self.coverage,
+            bitmap: self.bitmap,
             tile: self.tile.as_ref().map(|s| s.scaled(k)),
             paint: self.paint.as_ref().map(|s| s.scaled(k)),
         }
@@ -233,6 +242,9 @@ impl FillPattern {
     /// An error saying what to fix, unless its families are few enough and each is a family of lines.
     pub fn check(&self, name: &str) -> Result<(), String> {
         let who = format!("fill pattern `{name}`");
+        if self.bitmap.is_some() && (!self.is_solid() || self.coverage.is_some() || self.drawn.is_some()) {
+            return Err(format!("{who}: an 8 by 8 bitmap supplies its own coverage and has no physical repeat"));
+        }
         if self.paint.is_some() && (self.tile.is_some() || !self.lines.is_empty() || self.coverage.is_some()) {
             return Err(format!("{who}: choose one kind of fill"));
         }

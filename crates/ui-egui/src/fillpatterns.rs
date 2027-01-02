@@ -388,6 +388,20 @@ pub(crate) fn paint_pattern(ui: &Ui, rect: egui::Rect, p: Option<&FillPattern>, 
         }
         return;
     }
+    if let Some(bits) = p.bitmap {
+        let step = (rect.height() / 8.).clamp(1., 5.);
+        let rows = (rect.height() / step).ceil() as usize;
+        let cols = (rect.width() / step).ceil() as usize;
+        for y in 0..rows {
+            for x in 0..cols {
+                if bits[y % 8] & (0x80 >> (x % 8)) != 0 {
+                    let at = rect.min + vec2(x as f32 * step, y as f32 * step);
+                    painter.rect_filled(egui::Rect::from_min_size(at, vec2(step, step)), 0., colour);
+                }
+            }
+        }
+        return;
+    }
     if p.is_solid() {
         painter.rect_filled(rect, 0.0, colour.gamma_multiply(f32::from(p.opacity()) / 255.));
         return;
@@ -481,6 +495,41 @@ fn families(ui: &mut Ui, d: &mut FillPatternsDialog, room: f32) {
     let Some(r) = d.patterns.get_mut(i) else { return };
     let who = r.name.clone();
     ui.add_space(6.0);
+    if let Some(bits) = &mut r.pattern.bitmap {
+        ui.strong(&who);
+        ui.horizontal(|ui| {
+            let size = (room - 42.).clamp(80., 176.);
+            let (square, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+            let cell = size / 8.;
+            for (y, row) in bits.iter_mut().enumerate() {
+                for x in 0..8 {
+                    let mask = 0x80 >> x;
+                    let at = square.min + vec2(x as f32 * cell, y as f32 * cell);
+                    let rect = egui::Rect::from_min_size(at, vec2(cell, cell));
+                    let response = ui.interact(rect, ui.id().with(("bitmap", i, y, x)), Sense::click());
+                    if response.clicked() {
+                        *row ^= mask;
+                    }
+                    let selected = *row & mask != 0;
+                    response.widget_info(|| {
+                        WidgetInfo::selected(WidgetType::Button, true, selected, format!("{} · {} × {}", who, x + 1, y + 1))
+                    });
+                    let ink = if selected { ui.visuals().text_color() } else { ui.visuals().extreme_bg_color };
+                    ui.painter().rect_filled(rect.shrink(0.5), 0., ink);
+                    if response.hovered() || response.has_focus() {
+                        ui.painter().rect_stroke(rect, 0., ui.visuals().selection.stroke, egui::StrokeKind::Inside);
+                    }
+                }
+            }
+            ui.vertical(|ui| {
+                ui.label(format!("{:.2} %", f64::from(u64::from_be_bytes(*bits).count_ones()) * 100. / 64.));
+                if ui.button(t("Done")).clicked() {
+                    d.editing = None;
+                }
+            });
+        });
+        return;
+    }
     if r.pattern.paint.is_some() {
         ui.strong(&who);
         ui.horizontal(|ui| {
@@ -760,6 +809,8 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
                         prepare_picture(ui, &r.pattern, &d.pictures);
                     }
                     t(paint_name(paint)).to_owned()
+                } else if r.pattern.bitmap.is_some() {
+                    format!("8 × 8 · {:.2} %", r.pattern.ink_coverage().unwrap_or_default() * 100.)
                 } else if r.pattern.tile.is_some() {
                     t(msg!("Symbol fill")).to_owned()
                 } else if r.pattern.is_solid() {
@@ -781,8 +832,9 @@ fn patterns_tab(ui: &mut Ui, d: &mut FillPatternsDialog, below: f32) -> Option<F
                     if row_button(ui, t("Redefine"), tf("{}: Redefine", &[&who]), tip, row_width) {
                         redefine = Some(i);
                     }
-                } else if r.pattern.tile.is_some() || r.pattern.paint.is_some() {
-                    if row_button(ui, t("Edit"), tf("{}: Edit", &[&who]), t(msg!("Repeat size")), row_width) {
+                } else if r.pattern.tile.is_some() || r.pattern.paint.is_some() || r.pattern.bitmap.is_some() {
+                    let tip = if r.pattern.bitmap.is_some() { "8 × 8" } else { t(msg!("Repeat size")) };
+                    if row_button(ui, t("Edit"), tf("{}: Edit", &[&who]), tip, row_width) {
                         d.editing = Some(i);
                     }
                 } else if !r.pattern.lines.is_empty() {
@@ -907,7 +959,7 @@ impl FillPatternsDialog {
         for (_, r) in self.live() {
             if r.was.as_ref().and_then(|w| m.fill_patterns.get(w)) != Some(&r.pattern) {
                 let p = &r.pattern;
-                out.push(("fill_pattern", json!({"name": r.name, "target": p.target, "lines": p.lines, "drawn": p.drawn,"usage":p.usage,"tile":p.tile,"coverage":p.coverage,"paint":p.paint})));
+                out.push(("fill_pattern", json!({"name": r.name, "target": p.target, "lines": p.lines, "drawn": p.drawn,"usage":p.usage,"tile":p.tile,"coverage":p.coverage,"bitmap":p.bitmap,"paint":p.paint})));
             }
         }
         // A pattern renamed renames it in the types already: compare what the type holds read through the renames.

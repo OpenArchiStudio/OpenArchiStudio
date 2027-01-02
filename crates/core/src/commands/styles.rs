@@ -420,7 +420,7 @@ pub(super) fn export_fill_patterns(s: &mut Session, p: &Value) -> R {
 
 pub(super) fn fill_pattern(s: &mut Session, p: &Value) -> R {
     let c = "fill_pattern";
-    only(c, p, &["name", "target", "lines", "drawn", "usage", "coverage", "tile", "paint", "rename", "delete"])?;
+    only(c, p, &["name", "target", "lines", "drawn", "usage", "coverage", "bitmap", "tile", "paint", "rename", "delete"])?;
     let Some(name) = name_param(c, p, "name")? else {
         return Ok(json!({"patterns": s.model.fill_patterns}));
     };
@@ -439,7 +439,7 @@ pub(super) fn fill_pattern(s: &mut Session, p: &Value) -> R {
         }
         return Ok(json!({"deleted": name}));
     }
-    let mut pattern = match (m.fill_patterns.get(&name), absent(p.get("lines")) && absent(p.get("target"))) {
+    let mut pattern = match (m.fill_patterns.get(&name), absent(p.get("lines")) && absent(p.get("target")) && absent(p.get("bitmap"))) {
         (Some(was), _) => was.clone(),
         (None, false) => FillPattern::default(),
         (None, true) => {
@@ -467,6 +467,9 @@ pub(super) fn fill_pattern(s: &mut Session, p: &Value) -> R {
     }
     if p.get("coverage").is_some() {
         pattern.coverage = shaped(c, p, "coverage", "fraction from zero to one or null")?;
+    }
+    if p.get("bitmap").is_some() {
+        pattern.bitmap = shaped(c, p, "bitmap", "eight row bytes or null")?;
     }
     if let Some(t) = shaped::<Target>(c, p, "target", "drafting or model")? {
         pattern = if lines.is_none() { pattern.retargeted(t) } else { FillPattern { target: t, ..pattern } };

@@ -3280,7 +3280,8 @@ pub static ALL: &[Command] = &[
         "fill_pattern",
         ui_msg!("Fill Patterns"),
         "{name?, target?: drafting|model, lines?: [{angle, spacing, origin?: [x, y], shift?, dashes?: [mm, -mm, …]}, …], \
-         drawn?: scale | null, paint?: {kind: linear|radial|image, source?, picture?, size?, angle?} | null, rename?, delete?: true} a fill pattern of the project's: families of parallel lines, each at \
+         drawn?: scale | null, coverage?: fraction | null, bitmap?: [eight row bytes] | null, \
+         paint?: {kind: linear|radial|image, source?, picture?, size?, angle?} | null, rename?, delete?: true} a fill pattern of the project's: families of parallel lines, each at \
          `angle` degrees through `origin`, its lines `spacing` apart and each `shift` along from the last, whole or dashed \
          (`dashes`: a dash's length, a space's as a negative one, 0 a dot); no lines, it fills solid. A drafting pattern's \
          lengths are mm on paper, the same at any scale; a model pattern's mm in the building. A project starts with Solid \
@@ -3288,6 +3289,7 @@ pub static ALL: &[Command] = &[
          `rename` renames it, the region types filling with it following; `delete` takes it away while no type uses it. \
          `drawn` is the scale (1 : n, its n) of the view one made of lines (`make_fill_pattern`) was drawn in: such a one given \
          a new `target` and no `lines` is rescaled, a drafting one being the drawing on paper at that scale; null forgets it. \
+         A bitmap has eight rows from the top, high bit on the left. Its ink fraction determines print coverage. \
          Without `name`, it lists every pattern",
         fill_pattern,
     )

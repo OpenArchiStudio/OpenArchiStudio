@@ -23,6 +23,24 @@ fn pattern(v: Data<'_>) -> Result<(usize, String, FillPattern, bool)> {
     let point = |i| -> Result<P2> { Ok(rotate(v.number(i)?, v.number(i + 8)?)) };
     let mut approximate = false;
     match kind {
+        // A scale-free fill may have a unit line in both collapsed axes.
+        // Require the complete placeholder. A corrupt vector table must
+        // still fail instead of being silently replaced by its preview.
+        0 if x == 0. && y == 0. => {
+            let i = at + 82;
+            require(
+                v.int(at + 74)? == 1
+                    && v.int(at + 78)? == 56
+                    && v.number(i)? == 1.
+                    && v.bytes(i + 8, 32)? == [0; 32]
+                    && v.int(i + 40)? == 1
+                    && v.int(i + 44)? == 0
+                    && v.number(i + 48)? == 1.,
+                "invalid scale-free vector fill",
+            )?;
+            p.bitmap = Some(v.bytes(at, 8)?.try_into().map_err(|_| "fill bitmap")?);
+            approximate = true;
+        }
         0 => {
             let count = v.int(at + 74)?;
             require((1..=openarchistudio_core::fills::MAX_FAMILIES).contains(&count) && x > 0. && y > 0., "invalid vector fill")?;
@@ -130,6 +148,19 @@ fn symbol_hotspots_and_multiple_polygons_keep_their_own_boundaries() {
     v[55] = 1;
     v[59] = b'X';
     v[61 + 2] = 8;
+    let mut screen = v.clone();
+    screen[at..at + 8].copy_from_slice(&[0x0f, 0xf0, 0x0f, 0xf0, 0x0f, 0xf0, 0x0f, 0xf0]);
+    screen[at + 74] = 1;
+    screen[at + 78] = 56;
+    screen[at + 82..at + 90].copy_from_slice(&1f64.to_le_bytes());
+    screen.extend([0; 32]);
+    screen.extend(1u64.to_le_bytes());
+    screen.extend(1f64.to_le_bytes());
+    let (_, _, fill, partial) = pattern(Data(&screen)).unwrap();
+    assert!(partial);
+    assert_eq!(fill.ink_coverage(), Some(0.5));
+    screen[at + 78] -= 1;
+    assert!(pattern(Data(&screen)).is_err());
     v[at + 64] = 1;
     v[at + 74] = 1;
     v[at + 86] = 2;
@@ -344,10 +375,12 @@ impl Project<'_> {
                     if let Some(Paint::Image { source, .. }) = &p.paint {
                         requests.entry(source.to_lowercase()).or_default().push((id, name.clone()));
                     }
-                    m.fill_patterns.insert(name, p);
-                    if approximate {
+                    if p.bitmap.is_some() {
+                        self.report.partial(id, "fill has no physical scale, retained editable bitmap and printed ink fraction");
+                    } else if approximate {
                         self.report.partial(id, "symbol arcs segmented or polygon outlined");
                     }
+                    m.fill_patterns.insert(name, p);
                 }
                 Err(reason) => self.report.skip("fill definition", id, &reason),
             }
@@ -898,18 +931,11 @@ impl Project<'_> {
                         };
                         base.foreground = Some(key.clone());
                     } else if !a.solid {
-                        // Approximate screen percentages with editable paper hatching.
-                        // Keep the gaps open for the model underneath.
                         let key = format!("Fill {}", a.pattern);
-                        let coverage = a.bits.iter().map(|b| b.count_ones()).sum::<u32>() as f64 / 64.;
-                        let line = ink
-                            .hatch
-                            .get(&a.pattern)
-                            .cloned()
-                            .unwrap_or_else(|| openarchistudio_core::fills::HatchLine::simple(45., 0.1 / coverage));
-                        m.fill_patterns
-                            .entry(key.clone())
-                            .or_insert_with(|| openarchistudio_core::fills::FillPattern { lines: vec![line], ..Default::default() });
+                        m.fill_patterns.entry(key.clone()).or_insert_with(|| match ink.hatch.get(&a.pattern) {
+                            Some(line) => FillPattern { lines: vec![line.clone()], ..Default::default() },
+                            None => FillPattern { bitmap: Some(a.bits), ..Default::default() },
+                        });
                         base.foreground = Some(key);
                     }
                     if a.masking {

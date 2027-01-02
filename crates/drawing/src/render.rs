@@ -7530,7 +7530,7 @@ fn fill_mark(d: &mut Drawing, m: &Model, regions: &[geom::Region], pattern: Opti
     for region in regions {
         let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
         let pieces = walls::minus_each(vec![region.outer.clone()], &region.holes);
-        if p.is_solid() && p.coverage.is_none() {
+        if p.is_solid() && p.ink_coverage().is_none() {
             d.fill(&pieces, color);
         } else {
             fill_pattern(d, m, p, &rings, &pieces, color, (origin, angle));

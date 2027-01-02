@@ -68,6 +68,17 @@ fn fill_patterns_and_region_types_are_the_projects_named_in_its_language_and_kep
     let r = run(&mut s, "fill_pattern", json!({}));
     assert_eq!(r["patterns"]["Solid fill"], json!({"target": "drafting"}));
     assert_eq!(r["patterns"]["Brick 225 x 75"]["target"], "model");
+    let mask = [0x81u8, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81];
+    run(&mut s, "fill_pattern", json!({"name":"Mesh", "bitmap":mask}));
+    let mesh = &s.model.fill_patterns["Mesh"];
+    assert_eq!(mesh.ink_coverage(), Some(0.25));
+    assert_eq!(mesh.opacity(), 64);
+    assert_eq!(mesh.retargeted(Target::Model).bitmap, Some(mask));
+    assert!(s.execute("fill_pattern", &json!({"name":"Mesh","coverage":0.5})).is_err());
+    run(&mut s, "fill_pattern", json!({"name":"Mesh","bitmap":null,"coverage":0.5}));
+    assert_eq!(s.model.fill_patterns["Mesh"].opacity(), 128);
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.fill_patterns["Mesh"].bitmap, Some(mask));
     assert_eq!(
         run(&mut s, "filled_region_type", json!({}))["types"]["Masking"],
         json!({"foreground_color": [0, 0, 0], "background_color": [0, 0, 0], "masking": true})
