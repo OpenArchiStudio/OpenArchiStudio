@@ -5683,7 +5683,10 @@ enum OpeningView {
     /// Measure the frame before fitting any sill boards to the reveal.
     Frame,
     Marks(crate::graphics::Detail),
-    Plan { detail: crate::graphics::Detail, symbolic: bool },
+    Plan {
+        detail: crate::graphics::Detail,
+        symbolic: bool,
+    },
 }
 
 /// What a door or a window can turn over: a swing door's hinge (`hand`) and the side it opens to (`facing`), a
