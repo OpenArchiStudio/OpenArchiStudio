@@ -8,8 +8,9 @@ use openarchistudio_core::{
 };
 use std::collections::BTreeMap;
 
-fn property(key: Id, code: i16, category: &str) -> Result<&'static str> {
+pub(super) fn property(key: Id, code: i16, category: &str) -> Result<&'static str> {
     Ok(match (key, code) {
+        (0x95bc83855dc8a3489c2e1ebed328bbfe, _) if category == "room" => "Level",
         (0x807936775a3d2b459900d88c53e82176, _) => "Number",
         (0xebd1f8caad0bde48aea49932eca3d913, _) => "Name",
         (0xfa3d8b9fd7392d47a258b988427c7ef9, _) => "Area",

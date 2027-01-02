@@ -204,7 +204,7 @@ impl Zones {
     pub(super) fn schedule(&self, project: &mut Project<'_>, id: Id, source: &SourceView, scheme: Data<'_>) -> Result<()> {
         let columns = report_fields::read(scheme)?;
         if columns.fields.len() == 1 {
-            let sc = quantity(scheme, &columns, &source.name, &self.categories)?;
+            let sc = quantity(scheme, &columns, &source.name, &self.categories, &project.levels)?;
             require(sc.of == "region" || self.count > 0, "no imported rooms")?;
             openarchistudio_core::schedule::check(&project.session.model, &sc)?;
             project.add_paper_element(id, Element::Schedule(sc))?;
@@ -212,16 +212,18 @@ impl Zones {
             return Ok(());
         }
         require(self.count > 0, "no imported rooms")?;
-        let filters = room_filters(scheme, &self.categories)?;
+        let filters = room_filters(scheme, &self.categories, &project.levels)?;
         require(columns.fields.len() == 3, "unsupported room list columns")?;
         let mut fields = Vec::new();
         let mut sort = Vec::new();
-        for ((key, field), (expected, name)) in columns.fields.iter().zip([
-            (0x95bc83855dc8a3489c2e1ebed328bbfe, "Level"),
-            (0xebd1f8caad0bde48aea49932eca3d913, "Name"),
-            (0xfa3d8b9fd7392d47a258b988427c7ef9, "Area"),
-        ]) {
-            require(*key == expected && !field.subtotal && (!field.total || name == "Area"), "unsupported room property or subtotal")?;
+        for (i, (key, field)) in columns.fields.iter().enumerate() {
+            let name = catalogues::property(*key, field.code, "room")?;
+            require(
+                matches!((i, name), (0, "Level" | "Number") | (1, "Name") | (2, "Area"))
+                    && !field.subtotal
+                    && (!field.total || name == "Area"),
+                "unsupported room property or subtotal",
+            )?;
             fields.push(Field {
                 name: name.into(),
                 heading: Some(if field.heading.is_empty() { &field.name } else { &field.heading }.clone()),
@@ -304,7 +306,13 @@ fn grouped_levels(v: Data<'_>, end: usize, total: bool, m: &Model) -> Result<boo
 // A one-cell AC27 quantity has a single merged, unruled column.
 // The saved row directory may still describe a previous selection.
 // Keep the predicate and combine the current measurements instead.
-fn quantity(b: Data<'_>, columns: &report_fields::Columns, name: &str, categories: &Categories) -> Result<Schedule> {
+fn quantity(
+    b: Data<'_>,
+    columns: &report_fields::Columns,
+    name: &str,
+    categories: &Categories,
+    levels: &BTreeMap<i32, Level>,
+) -> Result<Schedule> {
     let [(key, field)] = columns.fields.as_slice() else { return Err("expected one quantity".into()) };
     let rules = columns.title_at.checked_sub(335).ok_or("short quantity scheme")?;
     require(
@@ -317,8 +325,8 @@ fn quantity(b: Data<'_>, columns: &report_fields::Columns, name: &str, categorie
         "unsupported single-column layout",
     )?;
     let (of, measure, filters) = match *key {
-        0xfa3d8b9fd7392d47a258b988427c7ef9 => ("room", "Area", room_filters(b, categories)?),
-        0x98158bfc3b3e4f4abbce277f83bc8598 => ("room", "Volume", room_filters(b, categories)?),
+        0xfa3d8b9fd7392d47a258b988427c7ef9 => ("room", "Area", room_filters(b, categories, levels)?),
+        0x98158bfc3b3e4f4abbce277f83bc8598 => ("room", "Volume", room_filters(b, categories, levels)?),
         0x52ca5cac9bf7504892a9bed7cb7c3847 => ("region", "Area", vec![region_filter(b)?]),
         _ => return Err("unsupported single quantity".into()),
     };
@@ -366,8 +374,23 @@ fn region_filter(b: Data<'_>) -> Result<Filter> {
     Ok(filter)
 }
 
-fn room_filters(b: Data<'_>, categories: &Categories) -> Result<Vec<Filter>> {
+fn room_filters(b: Data<'_>, categories: &Categories, levels: &BTreeMap<i32, Level>) -> Result<Vec<Filter>> {
     let (count, mut at) = criteria(b, 17.)?;
+    if count == 2 && b.id(at)? == 0x4f5a48b0a8f79847a06a8efa6ec97e59 {
+        // Storey numbers are signed indices in the source, independent of
+        // the names the architect chose for the storeys and the schedule.
+        let (value, end) = schedules::Criteria::new(b)?.text_value(at)?;
+        require(
+            b.short(at - 7)? == 1
+                && b.id(end - 43)? == 0xed022079648de44d877e817d5cdf798f
+                && b.bytes(end - 208, 6)? == [0, 0, 0, 0, 1, 1]
+                && b.bytes(end - 9, 6)? == [4, 0, 1, 0, 0, 0],
+            "unsupported room storey predicate",
+        )?;
+        let floor = value.parse::<i32>().map_err(|_| "invalid room storey number")?;
+        let level = levels.get(&floor).ok_or("missing room storey")?;
+        return Ok(vec![Filter { field: "Level".into(), op: Op::Equals, value: level.name.clone().into() }]);
+    }
     let mut filters = Vec::new();
     let mut alternative = None;
     for _ in 1..count {
@@ -628,7 +651,7 @@ mod tests {
             b
         };
         let categories = Categories::from([(7, "Workshop".into()), (8, "Vault".into()), (9, "Shop".into())]);
-        let read = |b: &[u8]| quantity(Data(b), &report_fields::read(Data(b))?, "Works", &categories);
+        let read = |b: &[u8]| quantity(Data(b), &report_fields::read(Data(b))?, "Works", &categories, &BTreeMap::new());
         let mut b = definition(17., 0xfa3d8b9fd7392d47a258b988427c7ef9);
         put(&mut b, 140, 3);
         let p = 153 + 254;
@@ -712,7 +735,7 @@ mod tests {
         b[end + 165..end + 181].copy_from_slice(&0x22c9b4857989ae41b7a2ed5db25821adu128.to_be_bytes());
         b[end + 199..end + 205].copy_from_slice(&[4, 0, 1, 0, 0, 0]);
         let categories = Categories::from([(7, "Exhibition".into()), (8, "Shaft".into())]);
-        let filters = room_filters(Data(&b), &categories).unwrap();
+        let filters = room_filters(Data(&b), &categories, &BTreeMap::new()).unwrap();
         let mut s = Session::new();
         let m = s.model_mut();
         let level = m.guid(m.levels()[0].0);
@@ -729,6 +752,25 @@ mod tests {
         assert_eq!(table.rows.len(), 1);
         assert_eq!(table.rows[0][0], "Exhibition");
         b[end] = 1;
-        assert!(room_filters(Data(&b), &categories).is_err());
+        assert!(room_filters(Data(&b), &categories, &BTreeMap::new()).is_err());
+
+        let levels = BTreeMap::from([(-2, Level { source: 2, name: "Lower hall".into(), elevation: -6. })]);
+        b[at - 7..].fill(0);
+        b[at - 7] = 1;
+        b[at..at + 16].copy_from_slice(&0x4f5a48b0a8f79847a06a8efa6ec97e59u128.to_be_bytes());
+        b[at + 16..at + 26].copy_from_slice(&[2, 0, 2, 0, 0, 0, 0, 0, 1, 0]);
+        put(&mut b, at + 26, 2);
+        b[at + 30..at + 34].copy_from_slice(b"-\x002\x00");
+        b[at + 34..at + 44].copy_from_slice(&[0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+        let end = at + 256;
+        b[end - 204..end - 202].fill(1);
+        b[end - 43..end - 27].copy_from_slice(&0xed022079648de44d877e817d5cdf798fu128.to_be_bytes());
+        b[end - 9..end - 3].copy_from_slice(&[4, 0, 1, 0, 0, 0]);
+        assert!(room_filters(Data(&b), &categories, &BTreeMap::new()).is_err());
+        let filters = room_filters(Data(&b), &categories, &levels).unwrap();
+        assert_eq!(filters[0].field, "Level");
+        assert_eq!(filters[0].value, "Lower hall");
+        b[end - 43] ^= 1;
+        assert!(room_filters(Data(&b), &categories, &levels).is_err());
     }
 }

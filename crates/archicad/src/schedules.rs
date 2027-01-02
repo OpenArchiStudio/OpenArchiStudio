@@ -83,15 +83,20 @@ impl<'a> Criteria<'a> {
         self.data.byte(at + if self.header == 0 { 50 } else { 58 })
     }
 
-    pub fn id_contains(&self, at: usize) -> Result<(Filter, usize)> {
+    pub fn text_value(&self, at: usize) -> Result<(String, usize)> {
         let b = self.data;
         const CODE: Id = 0x4f5a48b0a8f79847a06a8efa6ec97e59;
         let p = at + 26;
         require(b.id(at)? == CODE && b.bytes(at + 16, 10)? == [2, 0, 2, 0, 0, 0, 0, 0, 1, 0], "unsupported schedule conditions")?;
         let value = b.text(p)?;
         let op = p + 2 * b.int(p)?;
-        require(!value.is_empty() && b.bytes(op + 4, 10)? == [0, 0, 1, 0, 0, 0, 0, 0, 1, 0], "unsupported element ID operator")?;
+        require(!value.is_empty() && b.bytes(op + 4, 10)? == [0, 0, 1, 0, 0, 0, 0, 0, 1, 0], "unsupported text criterion")?;
         let next = op + 2 * b.int(op + 14)? + 226 + self.extra;
+        Ok((value, next))
+    }
+
+    pub fn id_contains(&self, at: usize) -> Result<(Filter, usize)> {
+        let (value, next) = self.text_value(at)?;
         Ok((Filter { field: ELEMENT_ID.into(), op: Op::Contains, value: value.into() }, next))
     }
 }
