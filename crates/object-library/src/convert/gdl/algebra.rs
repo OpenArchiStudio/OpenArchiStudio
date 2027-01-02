@@ -38,6 +38,30 @@ pub(super) fn sides(text: &str) -> Option<(&str, &str, &str)> {
     Some((&text[1..end], op, other))
 }
 
+/// Separate a constant coefficient from the remaining factors of a
+/// coordinate. Keep variable expressions intact, including both arms of
+/// a conditional. Bound expansion even when a formula has many users.
+pub(super) fn factors<'a>(names: &'a [(String, String)], text: &'a str, terms: &mut Vec<&'a str>, left: &mut usize) -> Option<f64> {
+    *left = left.checked_sub(1)?;
+    let text = Shared::lookup(names, text).unwrap_or(text);
+    if let Some(value) = numeric(text) {
+        return Some(value);
+    }
+    if let Some(inner) = inner(text) {
+        return factors(names, inner, terms, left);
+    }
+    let value = match sides(text) {
+        Some(("0", "-", a)) => -factors(names, a, terms, left)?,
+        Some((a, "*", b)) => factors(names, a, terms, left)? * factors(names, b, terms, left)?,
+        Some((a, "/", b)) => factors(names, a, terms, left)? / numeric(Shared::lookup(names, b).unwrap_or(b))?,
+        _ => {
+            terms.push(text);
+            1.
+        }
+    };
+    (value.is_finite() && value != 0.).then_some(value)
+}
+
 /// `(a)^(b)` taken apart.
 pub(super) fn power(text: &str) -> Option<(&str, &str)> {
     let end = text.starts_with('(').then(|| close(text, 0)).flatten()?;

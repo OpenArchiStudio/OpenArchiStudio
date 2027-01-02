@@ -171,6 +171,25 @@ fn symmetric_arc_closes_on_its_moving_start_but_a_different_radius_still_project
     let path = arc(&mut b, &other);
     assert_ne!(path.place.as_ref(), Some(&other));
     assert_ne!(path.returned(&b), Some(true));
+
+    // Both angles may vary. A named coordinate, reflection or a fixed
+    // angle on one end must not introduce a tiny closing edge.
+    let x = b.shared.named("(Radius)*(sin(Bearing))".into(), 0).unwrap();
+    let target: Place = [x, "(Radius)*(cos(Bearing))".into()];
+    for (from, exact) in [
+        (["(sin(Sweep))*((0)-(Radius))", "(Radius)*(cos(Sweep))"], true),
+        (["(Radius)*(0.6)", "(Radius)*(0.8)"], true),
+        (["(Radius)*(sin(Sweep))", "(Radius)*(cos(Other))"], false),
+        (["(Other)*(sin(Sweep))", "(Other)*(cos(Sweep))"], false),
+        (["(Radius)*(0.6)", "(Radius)*(0.9)"], false),
+    ] {
+        let from = from.map(str::to_owned);
+        let mut path =
+            Path { pivot: Some(["0".into(), "0".into()]), place: Some(from.clone()), began: Some(target.clone()), ..Default::default() };
+        let mut profile = vec![target.clone(), from];
+        path.curve(3000, &target, &mut b, &Frame::default(), &mut profile, Some(1.)).unwrap();
+        assert_eq!(path.returned(&b) == Some(true), exact);
+    }
 }
 
 #[test]
@@ -288,6 +307,57 @@ fn symmetric(shared: &Shared, start: &Place, end: &[String], centre: &Place, dia
         let expanded = raw.map(|s| Shared::lookup(&list, s).unwrap_or(s));
         expanded != raw && matches(expanded)
     })
+}
+
+/// Factor an offset into its radius and direction. A sine and cosine
+/// cancel only as a pair at the very same angle and scale. The sign of
+/// either component is immaterial to the distance from the centre.
+fn radial_length<'a>(names: &'a [(String, String)], p: &'a Place) -> Option<(f64, Vec<&'a str>)> {
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    let a = algebra::factors(names, &p[0], &mut x, &mut 64)?.abs();
+    let b = algebra::factors(names, &p[1], &mut y, &mut 64)?.abs();
+    if a == 0. {
+        return Some((b, y));
+    }
+    if b == 0. {
+        return Some((a, x));
+    }
+    if x.len() != y.len() {
+        return None;
+    }
+    let mut unmatched = None;
+    for (i, &term) in x.iter().enumerate() {
+        if let Some(j) = y.iter().position(|&s| s == term) {
+            y.swap_remove(j);
+        } else if unmatched.replace(i).is_some() {
+            return None;
+        }
+    }
+    let length = if let Some(i) = unmatched {
+        let u = x.swap_remove(i);
+        let v = y.pop()?;
+        let pair = |u: &str, v: &str| {
+            let sin = u.strip_prefix("sin").and_then(algebra::inner);
+            let cos = v.strip_prefix("cos").and_then(algebra::inner);
+            sin.is_some() && sin == cos
+        };
+        if a != b || !(pair(u, v) || pair(v, u)) {
+            return None;
+        }
+        a
+    } else {
+        a.hypot(b)
+    };
+    Some((length, x))
+}
+
+fn equal_radius(shared: &Shared, from: &Place, ray: &Place) -> bool {
+    let names = shared.list.borrow();
+    let Some((a, mut x)) = radial_length(&names, from) else { return false };
+    let Some((b, mut y)) = radial_length(&names, ray) else { return false };
+    x.sort_unstable();
+    y.sort_unstable();
+    a.is_finite() && a > 0. && (a - b).abs() <= 1e-12 * a && x == y
 }
 
 fn left([x, y]: &Place) -> Place {
@@ -534,13 +604,16 @@ impl Path {
                     // Opposite offsets may differ by round-off after sums in metres.
                     on_circle = radius_squared(&start)
                         .is_some_and(|r| r.is_finite() && r > 0. && radius_squared(&arg).is_some_and(|s| (s - r).abs() <= 1e-12 * r))
-                        || symmetric(&b.shared, &start, &arg, &centre, false);
+                        || symmetric(&b.shared, &start, &arg, &centre, false)
+                        || equal_radius(&b.shared, &from, &ray);
                     // A radial arc projects onto its starting circle. A
                     // second arc about the same centre still has that
                     // radius, even if its start now contains a square root.
                     // Keep the actual start for its angle and tangent.
                     let first = previous.filter(|(pivot, _)| pivot == &centre).map(|(_, p)| p);
-                    on_circle |= first.as_ref().is_some_and(|p| symmetric(&b.shared, p, &arg, &centre, false));
+                    if !on_circle && let Some(p) = &first {
+                        on_circle = symmetric(&b.shared, p, &arg, &centre, false) || equal_radius(&b.shared, &less(p, &centre), &ray);
+                    }
                     self.circle = Some((centre.clone(), first.unwrap_or_else(|| start.clone())));
                     if on_circle {
                         (ray, turn)

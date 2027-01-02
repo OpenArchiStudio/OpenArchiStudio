@@ -744,35 +744,7 @@ fn tapered(b: &Builder, (ring, turns): &Ring, point: bool, tip: &[String], back:
 }
 
 fn cut_value<'a>(names: &'a [(String, String)], text: &'a str) -> &'a str {
-    text.strip_prefix("Value_")
-        .and_then(|i| i.parse::<usize>().ok()?.checked_sub(1))
-        .and_then(|i| names.get(i))
-        .filter(|(name, _)| name == text)
-        .map_or(text, |(_, formula)| formula.as_str())
-}
-
-/// Separate a constant coefficient from the variable factors in a direction
-/// component. Compare all remaining factors literally, including both arms
-/// of any conditional. Never infer a slope from the current input values.
-fn factors<'a>(names: &'a [(String, String)], text: &'a str, terms: &mut Vec<&'a str>, left: &mut usize) -> Option<f64> {
-    *left = left.checked_sub(1)?;
-    let text = cut_value(names, text);
-    if let Some(value) = numeric(text) {
-        return Some(value);
-    }
-    if let Some(inner) = algebra::inner(text) {
-        return factors(names, inner, terms, left);
-    }
-    let value = match algebra::sides(text) {
-        Some(("0", "-", a)) => -factors(names, a, terms, left)?,
-        Some((a, "*", b)) => factors(names, a, terms, left)? * factors(names, b, terms, left)?,
-        Some((a, "/", b)) => factors(names, a, terms, left)? / numeric(cut_value(names, b))?,
-        _ => {
-            terms.push(text);
-            1.
-        }
-    };
-    (value.is_finite() && value != 0.).then_some(value)
+    Shared::lookup(names, text).unwrap_or(text)
 }
 
 /// The axis per unit Z for a prismatic cut. A zero component stays zero.
@@ -781,7 +753,7 @@ fn sweep_axis(shared: &Shared, way: &[String]) -> Option<[f64; 3]> {
     let names = &shared.list.borrow();
     let [x, y, z] = way else { return None };
     let mut common = Vec::new();
-    let denominator = factors(names, z, &mut common, &mut 64)?;
+    let denominator = algebra::factors(names, z, &mut common, &mut 64)?;
     if denominator == 0. || common.is_empty() {
         return None;
     }
@@ -790,7 +762,7 @@ fn sweep_axis(shared: &Shared, way: &[String]) -> Option<[f64; 3]> {
             return Some(0.);
         }
         let mut own = Vec::new();
-        let coefficient = factors(names, v, &mut own, &mut 64)?;
+        let coefficient = algebra::factors(names, v, &mut own, &mut 64)?;
         (own == common).then_some(coefficient / denominator)
     };
     let axis = [ratio(x)?, ratio(y)?, 1.];
