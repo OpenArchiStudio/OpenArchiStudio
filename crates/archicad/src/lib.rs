@@ -339,6 +339,7 @@ impl Compatibility {
                         None => "unresolved",
                     },
                     Some(a) => match a.attachment {
+                        Some(WitnessAttachment::WallVertex { .. }) => "wall_vertex",
                         Some(WitnessAttachment::Reference { .. }) => "reference_point",
                         Some(WitnessAttachment::Drawing { .. }) => "drawing_curve",
                         Some(WitnessAttachment::Boundary { .. }) => "sketch_vertex",
@@ -1188,6 +1189,7 @@ impl<'a> Project<'a> {
         let mut hosting = None;
         let mut wall_section = None;
         let mut wall_base = 0.;
+        let mut wall_vertices = Vec::new();
         let mut wall_cut_pen = None;
         let mut wall_axis = None;
         let mut beam_section = None;
@@ -1223,6 +1225,10 @@ impl<'a> Project<'a> {
                 p["takeoff_order"] = json!([v.int(100)?, v.int(104)?]);
                 reversed = wall.reversed;
                 if wall.polygon {
+                    match wall_data::vertex_keys(v, at) {
+                        Ok(keys) => wall_vertices = keys,
+                        Err(e) => self.report.partial(id, &e),
+                    }
                     // First and last exterior edges, inclusive. The chain
                     // can pass the last vertex and continue at the first.
                     let (first, last, n) = (v.int(at + 32)?, v.int(at + 36)?, v.int(at + 249)? - 1);
@@ -1558,6 +1564,14 @@ impl<'a> Project<'a> {
         };
         if let Some(shape) = roof_shape {
             roofs::identify_shaped(&mut self.session, &reply, id, shape)?;
+        } else if !wall_vertices.is_empty() {
+            identify_checked(&mut self.session, &reply, id, |m, key| {
+                let Some(openarchistudio_core::model::Element::Wall(w)) = m.elements.get_mut(key) else {
+                    return Err("missing polygonal wall".into());
+                };
+                w.plan_vertex_keys = wall_vertices;
+                m.check_import_element(key)
+            })?;
         } else {
             identify(&mut self.session, &reply, id)?;
         }

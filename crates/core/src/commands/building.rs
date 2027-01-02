@@ -145,6 +145,7 @@ pub(super) fn wall(s: &mut Session, p: &Value) -> R {
                 curtain: None,
                 panel_of: None,
                 plan_profile: plan_profile.clone(),
+                plan_vertex_keys: Vec::new(),
                 exterior_edges: exterior_edges.clone(),
                 takeoff_order,
                 opening_depth,

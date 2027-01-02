@@ -217,6 +217,7 @@ pub(super) fn dormer(s: &mut Session, p: &Value) -> R {
             curtain: None,
             panel_of: None,
             plan_profile: Vec::new(),
+            plan_vertex_keys: Vec::new(),
             exterior_edges: None,
             takeoff_order: None,
             opening_depth: None,

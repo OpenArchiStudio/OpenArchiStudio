@@ -65,6 +65,15 @@ impl Wall {
         Axis::new(self.start, self.end, self.arc)
     }
 
+    /// The identified corner in project coordinates, before any winding
+    /// change made when constructing the solid.
+    pub fn plan_vertex(&self, key: u32) -> Option<P2> {
+        let i = self.plan_vertex_keys.iter().position(|&k| key != 0 && k == key)?;
+        let p = self.plan_profile.get(i)?;
+        let d = self.end - self.start;
+        Some(self.start + d * p.0 + d.unit().perp() * p.1)
+    }
+
     pub(crate) fn opening_step(&self, offset: f64) -> Option<(f64, f64)> {
         let depth = self.opening_depth?;
         if self.location != Location::Centre || self.arc != 0. || self.slant != 0. {

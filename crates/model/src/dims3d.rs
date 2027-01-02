@@ -227,6 +227,14 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
             let point = chain.origins[i];
             let mut delta = extent_delta(point, a.bounds, h.bounds);
             match a.attachment {
+                Some(WitnessAttachment::WallVertex { key, point: before }) => {
+                    let Some(q) = m.wall(k).and_then(|wall| wall.plan_vertex(key)) else {
+                        chain.detached = true;
+                        continue;
+                    };
+                    delta[0] = q.0 - before.0;
+                    delta[1] = q.1 - before.1;
+                }
                 Some(WitnessAttachment::Reference { face, end, point: before }) => {
                     use crate::model::Reference;
                     let r = Reference { point: end, ..Reference::line(a.element, face) };

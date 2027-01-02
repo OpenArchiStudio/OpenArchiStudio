@@ -325,6 +325,10 @@ pub struct Wall {
     /// location line and Y is the signed distance to its left in mm.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plan_profile: Vec<P2>,
+    /// Persistent vertex keys in profile order. Keys are local to this
+    /// wall. Zero marks an unlabelled corner introduced by a cut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan_vertex_keys: Vec<u32>,
     /// One-based sides of the plan profile whose finished area is measured.
     /// A split may leave a part with no exterior edges at all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1732,6 +1736,10 @@ pub struct WitnessEdge {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WitnessAttachment {
+    WallVertex {
+        key: u32,
+        point: P2,
+    },
     /// An end of a named reference line, or its midpoint without an end.
     Reference {
         face: Face,
@@ -1763,6 +1771,7 @@ pub enum WitnessAttachment {
 impl WitnessAttachment {
     fn valid(self) -> bool {
         match self {
+            Self::WallVertex { key, point: P2(x, y) } => key != 0 && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD,
             Self::Reference { face, point: P2(x, y), .. } => {
                 matches!(face, Face::Centre | Face::Across) && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
             }
@@ -14696,6 +14705,12 @@ impl Model {
                 } else {
                     line(&who, w.start, w.end)?;
                 }
+                if !w.plan_vertex_keys.is_empty() {
+                    let mut keys = BTreeSet::new();
+                    if w.plan_vertex_keys.len() != w.plan_profile.len() || w.plan_vertex_keys.iter().any(|&k| k != 0 && !keys.insert(k)) {
+                        return Err(format!("{who}: the plan profile needs one distinct key per labelled corner"));
+                    }
+                }
                 if w.exterior_edges
                     .as_ref()
                     .is_some_and(|edges| w.plan_profile.is_empty() || edges.iter().any(|i| !(1..=w.plan_profile.len()).contains(i)))
@@ -17587,6 +17602,7 @@ mod tests {
             curtain: None,
             panel_of: None,
             plan_profile: Vec::new(),
+            plan_vertex_keys: Vec::new(),
             exterior_edges: None,
             takeoff_order: None,
             opening_depth: None,

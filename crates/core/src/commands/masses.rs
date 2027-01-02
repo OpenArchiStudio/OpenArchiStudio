@@ -483,6 +483,7 @@ pub(super) fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
         type_name,
         panel_of,
         plan_profile: Vec::new(),
+        plan_vertex_keys: Vec::new(),
         exterior_edges: None,
         takeoff_order: None,
         opening_depth: None,

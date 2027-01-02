@@ -26,6 +26,28 @@ pub(super) fn wall_start(v: Data<'_>) -> Result<usize> {
     Ok(after + 6 + 2 * len)
 }
 
+/// The vertex table follows the closing point and the two contour
+/// indices. The following table identifies edges, not corners.
+pub(super) fn vertex_keys(v: Data<'_>, at: usize) -> Result<Vec<u32>> {
+    let n = v.int(at + 249)?;
+    require((4..=100_000).contains(&n), "wall corner count")?;
+    let end = at + 277 + 16 * n;
+    require(
+        v.int(end)? == 0 && v.int(end + 4)? == n && v.short(end + 8)? == 1 && v.int(end + 10)? == n + 1 && v.int(end + 14)? == 0,
+        "wall corner directory",
+    )?;
+    let first = end + 18;
+    require(v.int(first)? == v.int(first + 4 * (n - 1))?, "wall corner closure")?;
+    let mut keys = Vec::with_capacity(n - 1);
+    let mut used = std::collections::HashSet::new();
+    for i in 0..n - 1 {
+        let key = v.int(first + 4 * i)? as u32;
+        require(key != 0 && used.insert(key), "ambiguous wall corner")?;
+        keys.push(key);
+    }
+    Ok(keys)
+}
+
 // Static cuts are independent of the roof that made them. The stored
 // coordinates start at the original wall base, with y to the left.
 fn read_gable(v: Data<'_>, wall: Id) -> Result<Option<WallTopCut>> {

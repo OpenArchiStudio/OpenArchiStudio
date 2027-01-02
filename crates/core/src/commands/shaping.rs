@@ -193,6 +193,7 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
         later.push(oid);
     }
     let (mut first, mut second) = (w.clone(), w);
+    let mut transferred = BTreeSet::new();
     (first.end, second.start) = (cut, cut);
     for plane in &mut second.top_cuts {
         plane.rebase(along, false, false);
@@ -206,10 +207,23 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
                 .map(|(_, edge)| edge)
                 .collect::<Vec<_>>()
         });
+        // Clip retains the input coordinates of surviving vertices. A
+        // freshly intersected edge has no inherited vertex identity.
+        let bits = |p: &P2| (p.0.to_bits(), p.1.to_bits());
+        let keys: BTreeMap<_, _> = first.plan_profile.iter().map(bits).zip(first.plan_vertex_keys.iter().copied()).collect();
         first.plan_profile = geom::clip(&first.plan_profile, |p| fraction - p.0);
         second.plan_profile = geom::clip(&second.plan_profile, |p| p.0 - fraction);
         if first.plan_profile.len() < 3 || second.plan_profile.len() < 3 {
             return Err(bad(c, "the cut misses the wall footprint"));
+        }
+        if !keys.is_empty() {
+            for part in [&mut first, &mut second] {
+                part.plan_vertex_keys = part.plan_profile.iter().map(|p| keys.get(&bits(p)).copied().unwrap_or(0)).collect();
+            }
+            transferred.extend(second.plan_vertex_keys.iter().copied().filter(|&key| key != 0));
+            for key in &first.plan_vertex_keys {
+                transferred.remove(key);
+            }
         }
         // Trace the surviving parts of each marked edge before changing
         // coordinates. The new end made by the split is not a finish.
@@ -248,6 +262,9 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
     m.elements.insert(id, Element::Wall(first));
     let new = m.insert(Element::Wall(second));
     let host = m.guid(new);
+    if !transferred.is_empty() {
+        move_wall_witnesses(m, id, host, &transferred);
+    }
     for oid in later {
         if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(oid) {
             o.host = host;
@@ -255,6 +272,34 @@ pub(super) fn split(s: &mut Session, p: &Value) -> R {
         }
     }
     Ok(json!({"ids": [id, new]}))
+}
+
+/// A split keeps the original wall for the first part. Move only the
+/// witnesses whose named corner belongs exclusively to the second.
+fn move_wall_witnesses(m: &mut Model, id: Id, to: Guid, keys: &BTreeSet<u32>) {
+    let from = m.guid(id);
+    let changes = |a: &crate::model::DimensionHost| {
+        a.element == from && matches!(a.attachment, Some(crate::model::WitnessAttachment::WallVertex { key, .. }) if keys.contains(&key))
+    };
+    let ids: Vec<_> = m
+        .elements
+        .iter()
+        .filter_map(|(&k, e)| {
+            let Element::Dimension3D(d) = e else { return None };
+            d.chain.as_ref()?.anchors.iter().flatten().any(changes).then_some(k)
+        })
+        .collect();
+    for k in ids {
+        if let Some(Element::Dimension3D(d)) = m.elements.get_mut(k)
+            && let Some(c) = &mut d.chain
+        {
+            for a in c.anchors.iter_mut().flatten() {
+                if changes(a) {
+                    a.element = to;
+                }
+            }
+        }
+    }
 }
 
 /// Detail line `id` split where it passes nearest `at`, or a closed one opened there.

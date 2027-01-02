@@ -13,9 +13,23 @@ use openarchistudio_core::{
 const STANDARD: Id = 0xd8bc931c56d42a4ba06292c3133b5afa;
 const OWNER: Id = 0xd590d08f4fb9ad4a8b5de5409c90bf4f;
 
+/// A polygonal wall names a corner in the reference payload, not in
+/// the slot occupied by a slab's vertex number.
+pub(super) fn plan_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3]) -> Option<WitnessAttachment> {
+    if let Some(Element::Wall(wall)) = m.elements.get(id) {
+        if w.0.len() != 355 || w.bytes(198, 8).ok()? != [1, 0, 0, 0, 0, 0, 1, 0] || w.bytes(210, 8).ok()? != [1, 0, 1, 0, 0, 0, 135, 0] {
+            return None;
+        }
+        let key = w.int(206).ok()? as u32;
+        let point = wall.plan_vertex(key)?;
+        return (point.dist(P2(origin[0], origin[1])) < 0.001).then_some(WitnessAttachment::WallVertex { key, point });
+    }
+    column_point(m, id, w, origin)
+}
+
 /// A circular column has two diameters. Keep the end of the actual
 /// reference axis even if the displayed polygon misses that quadrant.
-pub(super) fn column_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3]) -> Option<WitnessAttachment> {
+fn column_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3]) -> Option<WitnessAttachment> {
     let e @ (Element::Column(_) | Element::StructuralColumn(_)) = m.elements.get(id)? else { return None };
     let ty = m.column_type(e)?;
     if !ty.round
@@ -120,6 +134,79 @@ fn read(v: Data<'_>) -> Result<DimensionFormat> {
     let format = DimensionFormat { units, decimals: Some(places as u8), trim_zeros: v.byte(at + 9)? != 0 };
     format.check()?;
     Ok(format)
+}
+
+#[test]
+fn plan_corners_keep_their_wall_through_split_mirror_and_reopen() {
+    use openarchistudio_core::{dims3d, engine::Session, model::DimKind, view3d};
+    use serde_json::json;
+
+    let mut row = vec![0; 480];
+    let put = |b: &mut [u8], at, value: u32| b[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    put(&mut row, 249, 5);
+    let end = 277 + 5 * 16;
+    put(&mut row, end + 4, 5);
+    row[end + 8] = 1;
+    put(&mut row, end + 10, 6);
+    for (i, key) in [31, 4, 17, 8, 31].into_iter().enumerate() {
+        put(&mut row, end + 18 + i * 4, key);
+    }
+    let keys = crate::wall_data::vertex_keys(Data(&row), 0).unwrap();
+    put(&mut row, end + 18, 8);
+    assert!(crate::wall_data::vertex_keys(Data(&row), 0).is_err());
+    let mut s = Session::new();
+    let reply = s
+        .execute(
+            "wall",
+            &json!({
+                "points":[[0,0],[4000,0]],"height":3000,"plan_profile":[[0,0],[1,0],[1,300],[0,200]]
+            }),
+        )
+        .unwrap();
+    let wall = reply["ids"][0].as_u64().unwrap();
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(wall) else { panic!() };
+    w.plan_vertex_keys = keys;
+    let m = &s.model;
+    let id = m.guid(wall);
+    let at = [4000., 300., 0.];
+    let mut bytes = [0; 355];
+    bytes[198] = 1;
+    bytes[204] = 1;
+    bytes[206] = 17;
+    bytes[210] = 1;
+    bytes[212] = 1;
+    bytes[216] = 135;
+    let hosts = view3d::witness_geometry(m, &[wall].into());
+    let mut anchor = hosts[&wall].anchor(m, id, at);
+    anchor.attachment = Some(plan_point(m, id, Data(&bytes), at).unwrap());
+    bytes[206] = 4;
+    assert!(plan_point(m, id, Data(&bytes), at).is_none());
+    let dim = serde_json::from_value(json!({
+        "view":m.guid(m.levels()[0].0),"type":m.dimension_type_for_new(DimKind::Aligned),
+        "refs":[{"at":[0,600,0]},{"at":[4000,600,0]}],"at":[0,600,0],
+        "chain":{"source":Guid::new(),"witnesses":[Guid::new(),Guid::new()],
+            "origins":[[0,200,0],at],"anchors":[null,anchor]}
+    }))
+    .unwrap();
+    let key = s.model_mut().insert(Element::Dimension3D(dim));
+    let dimension = s.model.guid(key);
+    let corner = |m: &Model| {
+        let Some(Element::Dimension3D(d)) = m.elements.get(dimension) else { panic!() };
+        let c = dims3d::resolved(m, d, &dims3d::current_bounds(m, std::iter::once(d))).chain.unwrap();
+        assert!(!c.detached);
+        (c.anchors[1].as_ref().unwrap().element, c.origins[1])
+    };
+    let split = s.execute("split", &json!({"id":wall,"at":[1500,0]})).unwrap();
+    let next = split["ids"][1].as_u64().unwrap();
+    let host = s.model.guid(next);
+    assert_eq!(corner(&s.model), (host, at));
+    s.execute("mirror", &json!({"ids":[next],"axis":[[0,-1000],[0,1000]],"copy":false})).unwrap();
+    let (saved, warnings) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(warnings.is_empty());
+    assert_eq!(corner(&saved), (host, [-4000., 300., 0.]));
+    s.execute("undo", &json!({})).unwrap();
+    s.execute("undo", &json!({})).unwrap();
+    assert_eq!(corner(&s.model), (id, at));
 }
 
 #[test]

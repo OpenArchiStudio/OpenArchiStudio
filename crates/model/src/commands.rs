@@ -1454,6 +1454,7 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
                     p.0 = 1. - p.0;
                 }
                 w.plan_profile.reverse();
+                w.plan_vertex_keys.reverse();
                 for cut in &mut w.top_cuts {
                     cut.rebase(w.start.dist(w.end), true, false);
                 }
