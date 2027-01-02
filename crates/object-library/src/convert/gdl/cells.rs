@@ -84,11 +84,19 @@ fn come(shared: &Shared, formula: &str, known: &mut BTreeMap<String, Values>, de
         }
     } else if let Some((call, parts)) = formula.strip_suffix(')').and_then(|f| f.split_once('(')) {
         match (call, arguments(parts).ok()?.as_slice()) {
-            ("if", [_, a, b]) => {
-                let (mut both, other) = pair(known, a, b)?;
-                both.points.extend(other.points);
-                both.between |= other.between;
-                both
+            ("if", [test, a, b]) => {
+                if let Some(condition) = known.get(*test)
+                    && !condition.between
+                    && condition.points.len() == 1
+                {
+                    let arm = if condition.points.contains(&0) { b } else { a };
+                    come(shared, arm, known, depth + 1)?
+                } else {
+                    let (mut both, other) = pair(known, a, b)?;
+                    both.points.extend(other.points);
+                    both.between |= other.between;
+                    both
+                }
             }
             ("round" | "rounddown" | "roundup", [a]) => match come(shared, a, known, depth + 1) {
                 Some(found) => found,
@@ -177,7 +185,14 @@ pub(super) fn nearest(b: &Builder, value: &str) -> Result<String> {
 }
 
 pub(super) fn whole(b: &Builder, formula: &str) -> Option<BTreeSet<i64>> {
-    let values = come(&b.shared, formula, &mut BTreeMap::new(), 0)?;
+    whole_given(b, formula, BTreeMap::new())
+}
+
+/// Seed only this evaluation with the binary terms fixed by its caller.
+/// Another branch can evaluate the same local under the opposite condition.
+pub(super) fn whole_given(b: &Builder, formula: &str, fixed: BTreeMap<String, bool>) -> Option<BTreeSet<i64>> {
+    let mut known = fixed.into_iter().map(|(name, on)| (name, Values::exact([i64::from(on)]))).collect();
+    let values = come(&b.shared, formula, &mut known, 0)?;
     if !values.between {
         return Some(values.points);
     }

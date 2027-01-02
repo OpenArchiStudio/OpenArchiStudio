@@ -5042,6 +5042,22 @@ fn dynamic_cut_status_preserves_the_outer_guard_boolean_operation_and_cut_group(
 
 #[test]
 fn dynamic_cut_status_keeps_the_material_stride_and_reports_unsupported_attribute_changes() {
+    // The switches for the side material and the depth are independent.
+    // Each arm fixes the stride, but must keep both possible depths.
+    let guarded = "mode=2+256*flag+16*(a>1)
+        if flag then
+            cutform 4,1,mode,0,0,1,0.3, 0,0,7,2, 1,0,7,3, 1,1,7,4, 0,1,7,5
+        else
+            cutform 4,1,mode,0,0,1,0.3, 0,0,7, 1,0,7, 1,1,7, 0,1,7
+        endif
+        block 2,2,2
+        cutend";
+    let drawn = run_in("GSYM", "3DSC", guarded).unwrap();
+    let tools: Vec<_> = drawn.forms.iter().filter(|v| v["void"] == true).collect();
+    assert_eq!(tools.len(), 4, "{tools:?}");
+    assert!(tools.iter().all(|v| v["profile"].as_array().is_some_and(|p| p.len() == 4)));
+    assert_eq!(tools.iter().filter(|v| v["reach"] == "below").count(), 2);
+    assert!(drawn.issues.iter().any(|e| e.contains("cut side materials")));
     let script = "cutform 4,1,274+8*(a>1),0,0,1,0.1, 0,0,7,2, 1,0,7,3, 1,1,7,4, 0,1,7,5\nblock 1,1,1\ncutend";
     let drawn = run_in("GSYM", "3DSC", script).unwrap();
     assert!(drawn.issues.iter().any(|e| e.contains("cut face attributes")));

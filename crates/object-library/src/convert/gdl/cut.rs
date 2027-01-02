@@ -59,6 +59,38 @@ fn binary_switch(b: &Builder, text: &str, left: &mut usize) -> bool {
     algebra::is_test(text) || b.data["parameters"].as_array().is_some_and(|v| v.iter().any(|p| p["name"] == text && p["kind"] == "yesno"))
 }
 
+/// A guarded niche may carry one material per vertex in one arm and
+/// none in the other. Only a proven binary term can supply the numeric
+/// bit. The number of arguments is never evidence for a switch value.
+fn cut_statuses(b: &Builder, status: &str) -> Option<BTreeSet<i64>> {
+    fn fixes(b: &Builder, term: &str, on: bool, fixed: &mut BTreeMap<String, bool>, left: &mut usize) {
+        if *left == 0 {
+            return;
+        }
+        *left -= 1;
+        if binary_switch(b, term, &mut 32) {
+            fixed.insert(term.to_owned(), on);
+        }
+        if let Some(alias) = Shared::lookup(&b.shared.list.borrow(), term) {
+            fixes(b, alias, on, fixed, left);
+        } else if let Some(inner) = term.strip_prefix("not").and_then(algebra::inner) {
+            fixes(b, inner, !on, fixed, left);
+        } else if let Some(inner) = term.strip_prefix(if on { "and" } else { "or" }).and_then(algebra::inner)
+            && let Ok(parts) = arguments(inner)
+        {
+            // A true conjunction or a false disjunction fixes every term.
+            for part in parts.into_iter().rev() {
+                fixes(b, part, on, fixed, left);
+            }
+        }
+    }
+    let mut fixed = BTreeMap::new();
+    if let Some(guard) = &b.guard {
+        fixes(b, guard, true, &mut fixed, &mut 32);
+    }
+    cells::whole_given(b, status, fixed)
+}
+
 /// CUTEND can test the switch itself where the cut explicitly tested
 /// equality to one, including under the same enclosing guards.
 fn same_switch(b: &Builder, a: &str, c: &str, depth: u8) -> bool {
@@ -1107,7 +1139,7 @@ impl Context<'_> {
             && number(&values[2]).is_err()
             && settled(&b.shared, &b.guard, &values[2]).is_none()
             && b.fixed::<i32>(&values[1], "dynamic cutting shape")? == 1;
-        let Some(codes) = dynamic.then(|| cells::whole(b, &values[2])).flatten() else {
+        let Some(codes) = dynamic.then(|| cut_statuses(b, &values[2])).flatten() else {
             let mut shape = self.cutting(b, frame, op, &values, host)?;
             if host && let Some(void) = &mut shape {
                 Self::wall_limits(void);
