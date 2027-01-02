@@ -28,6 +28,7 @@ fn global_directory(v: Data<'_>) -> Result<Option<(usize, usize)>> {
     let units = v.int(name)?;
     require(units <= 512, "model options name")?;
     let at = fixed + units * 2;
+    v.bytes(0, at)?;
     // The internal layout combination is not a user-selectable set.
     if v.byte(name + 4 + 2 * units + hidden)? == 1 && v.int(at)? == 0 {
         return Ok(None);
@@ -43,9 +44,11 @@ fn global_tables(v: Data<'_>, count_at: usize) -> Result<Vec<GlobalTable<'_>>> {
     let mut seen = HashSet::new();
     for _ in 0..count {
         require(v.int(pos)? == 0x0001_0003, "model options entry version")?;
+        let units = v.int(pos + 4)?;
+        require(units <= 512, "model options part name")?;
         let name = v.text(pos + 4)?;
-        require(!name.trim().is_empty() && v.int(pos + 4)? <= 512, "model options part name")?;
-        let key = pos + 8 + 2 * v.int(pos + 4)?;
+        require(!name.trim().is_empty(), "model options part name")?;
+        let key = pos + 8 + 2 * units;
         let main = guid(v, key).ok_or("model options part identity")?;
         require(seen.insert(main.clone()), "duplicate model options part")?;
         let other = guid(v, key + 16);
@@ -142,6 +145,30 @@ pub(super) fn combination_id(db: &Records, options: Data<'_>) -> Option<Id> {
     Some(id)
 }
 
+/// Retain the small, versioned prefix between the combination name and
+/// the component records in the import report. Its aperture codes are
+/// not the public display enumeration. Never interpret them as flags.
+pub(super) fn unmapped_view_settings(db: &Records, book: &model_options::Book) -> BTreeMap<String, Value> {
+    let mut settings = BTreeMap::new();
+    for &id in db.ids("model-globals") {
+        if settings.len() == book.sets.len() {
+            break;
+        }
+        let key = native_guid(id);
+        if !book.sets.contains_key(&key) {
+            continue;
+        }
+        let v = db.get(id);
+        let Ok(Some((name, count))) = global_directory(v) else { continue };
+        let (Ok(version), Ok(units)) = (v.short(45), v.int(name)) else { continue };
+        let start = name + 4 + 2 * units;
+        if let Some(prefix) = v.0.get(start..count - 89) {
+            settings.insert(key.to_string(), json!({"revision":version, "prefix":prefix}));
+        }
+    }
+    settings
+}
+
 pub(super) fn model_globals<'a>(
     db: &'a Records,
     progress: &Progress,
@@ -192,6 +219,19 @@ pub(super) fn model_globals<'a>(
             partial(id, "model options combination limit");
             break;
         }
+        let roles = targets.get(&id).map_or(&[][..], Vec::as_slice);
+        // The fixed records have already passed their own bounds check.
+        // A bad table directory invalidates all its cross-references, but
+        // must not unlink the view or change which combination it uses.
+        let key = native_guid(id);
+        let parts = component_options(v, name_and_offset.1, |why| partial(id, why));
+        book.sets.insert(key, Combination { name, parts, ..Combination::default() });
+        if roles.contains(&"3DSC") {
+            book.model = Some(key);
+        }
+        if roles.contains(&"2DSC") {
+            book.plan = Some(key);
+        }
         let tables = match global_tables(v, name_and_offset.1) {
             Ok(tables) => tables,
             Err(why) => {
@@ -199,7 +239,6 @@ pub(super) fn model_globals<'a>(
                 continue;
             }
         };
-        let roles = targets.get(&id).map_or(&[][..], Vec::as_slice);
         for GlobalTable { name, guid, bytes, .. } in tables {
             progress.check()?;
             #[cfg(feature = "archicad")]
@@ -224,15 +263,6 @@ pub(super) fn model_globals<'a>(
                 model: roles.contains(&"3DSC"),
                 library: Library { name, guid, fields, ..Library::default() },
             });
-        }
-        let key = native_guid(id);
-        let parts = component_options(v, name_and_offset.1, |why| partial(id, why));
-        book.sets.insert(key, Combination { name, parts, ..Combination::default() });
-        if roles.contains(&"3DSC") {
-            book.model = Some(key);
-        }
-        if roles.contains(&"2DSC") {
-            book.plan = Some(key);
         }
     }
     Ok((book, globals))

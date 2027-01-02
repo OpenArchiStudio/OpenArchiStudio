@@ -67,7 +67,7 @@ impl Book {
                         OpeningMarkers::Door => set.construction.doors,
                         OpeningMarkers::Window => set.construction.windows,
                     };
-                    seeds.insert(name.clone(), Val::Number(f64::from(aperture.markers)));
+                    seeds.insert(name.clone(), Val::Number(f64::from(aperture.shows_markers())));
                     continue;
                 }
             };
@@ -436,6 +436,11 @@ fn marker_visibility_is_scoped_to_the_view_and_the_opening_category() {
     assert_eq!(view(&saved), (0, 0));
     saved.model_options.sets.get_mut(&a).unwrap().construction.doors.markers = true;
     assert_eq!(view(&saved), (1, 0));
+    use crate::model_options::Showing;
+    for showing in [Showing::Opening, Showing::Hidden, Showing::Full] {
+        saved.model_options.sets.get_mut(&a).unwrap().construction.doors.showing = showing;
+        assert_eq!(view(&saved), (usize::from(showing == Showing::Full), 0));
+    }
     saved.model_options.model = None;
     assert_eq!(view(&saved), (1, 1));
     definition["parameters"][0]["formula"] = json!("2");

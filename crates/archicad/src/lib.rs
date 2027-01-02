@@ -368,6 +368,7 @@ impl Compatibility {
         }
         json!({"records":db.classes.values().sum::<usize>(), "classes":classes,
             "dimensions": Self::dimensions(m),
+            "unmapped_view_settings": library::unmapped_view_settings(db, &m.model_options),
             "skipped":self.skipped,"partial":self.partial,"missing_fonts":self.missing_fonts,
             "unresolved": ["library scripts and dependencies", "view settings and layers", "dimensions and annotations", "layout graphics and external files"]})
     }

@@ -50,6 +50,12 @@ impl Default for Aperture {
     }
 }
 
+impl Aperture {
+    pub fn shows_markers(self) -> bool {
+        self.showing == Showing::Full && self.markers
+    }
+}
+
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BeamLines {
@@ -115,13 +121,13 @@ impl Construction {
     }
     pub fn marker_for(self, m: &crate::model::Model, host: Guid) -> bool {
         if m.elements.id(host).and_then(|id| m.plan_symbol(id)).is_some_and(|s| s.skylight) {
-            self.skylights.showing == Showing::Full && self.skylights.markers
+            self.skylights.shows_markers()
         } else {
             m.elements.get(host).is_none_or(|e| self.shows_marker(e))
         }
     }
     fn shows_marker(self, host: &crate::model::Element) -> bool {
-        self.aperture(host).is_none_or(|a| a.showing == Showing::Full && a.markers)
+        self.aperture(host).is_none_or(Aperture::shows_markers)
     }
 }
 

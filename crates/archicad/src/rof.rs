@@ -816,6 +816,13 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     assert_eq!(book.sets[&book.model.unwrap()].name, "M");
     let plan = book.plan_parts(None);
     let model = book.model_parts(None);
+    let raw = super::library::unmapped_view_settings(&db, &book);
+    assert_eq!(raw.len(), 3);
+    for (key, version, len) in [(book.plan.unwrap(), 130, 15), (book.model.unwrap(), 131, 13)] {
+        let entry = &raw[&key.to_string()];
+        assert_eq!(entry["revision"], version);
+        assert_eq!(entry["prefix"].as_array().unwrap().len(), len);
+    }
     assert_eq!((plan.curtain.frames, plan.curtain.panels), (PartDetail::Simplified, PartDetail::Hidden));
     assert_eq!((model.curtain.frames, model.curtain.panels), (PartDetail::Schematic, PartDetail::Full));
     assert!(plan.stair.ceiling && !plan.stair.schematic && plan.stair.path && !plan.stair.numbers);
@@ -857,10 +864,15 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     db.objects.get_mut(&key(46)).unwrap().1.pop();
     let mut errors = Vec::new();
     let (book, globals) = super::library::model_globals(&db, &progress, |id, _| errors.push(id)).unwrap();
-    assert!(book.model.is_none());
+    assert_eq!(book.model, Some(super::native_guid(key(46))));
+    assert_eq!(book.model_parts(None), model);
+    assert_eq!(book.plan_parts(None), plan);
     assert_eq!(errors, [key(46)]);
     assert_eq!(globals.iter().filter(|g| g.plan).count(), 1);
     assert!(!globals.iter().any(|g| g.model));
+    db.objects.get_mut(&key(46)).unwrap().1.truncate(161);
+    let (book, _) = super::library::model_globals(&db, &progress, |_, _| {}).unwrap();
+    assert!(book.model.is_none(), "an incomplete header cannot identify a valid set");
     db.objects.get_mut(&key(32)).unwrap().1[44] = 9;
     assert!(!super::library::model_globals(&db, &progress, |_, _| {}).unwrap().1.iter().any(|g| g.plan || g.model));
 }
