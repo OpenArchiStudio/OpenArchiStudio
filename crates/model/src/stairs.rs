@@ -2536,7 +2536,7 @@ pub fn covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     }
     // The risers no run has (round an arc, a spiral's): the riser's cover on its face, and the tread's cover out over it.
     let ahead = if risers { rc } else { 0.0 } + t.cover_nosing.max(0.0);
-    let nosings = all_nosings(m, st, &l);
+    let nosings = all_nosings(&l, m.flight(st).1);
     for s in &nosings {
         let strip = |w: f64| ccw(vec![s.a, s.b, s.b + s.out * w, s.a + s.out * w]);
         if fin > 0.0 && ahead > 0.0 {
@@ -2575,7 +2575,7 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
     }
     let fin = t.tread_cover.max(0.0);
     let first_each = m.flight(st).1;
-    let nosings = all_nosings(m, st, l);
+    let nosings = all_nosings(l, first_each);
     // The floor a piece stands on: the highest storey's under it.
     let floor_under = |z: f64| floors.iter().copied().filter(|f| *f <= z + 1e-6).fold(base, f64::max);
     // The risers.
@@ -2705,10 +2705,9 @@ fn winding_parts(m: &Model, st: &Stair, t: &crate::model::StairType, l: &Layout,
 
 /// Every riser of a stair that no run has: the layout's own (round an arc, a spiral's) and a winder's, the edge it shares with
 /// the step under it.
-fn all_nosings(m: &Model, st: &Stair, l: &Layout) -> Vec<Nosing> {
+pub(crate) fn all_nosings(l: &Layout, rise: f64) -> Vec<Nosing> {
     let mut nosings = l.nosings.clone();
     // And a winder's: the edge it shares with the step a riser under it.
-    let rise = m.flight(st).1;
     let near = |q: P2, a: P2, b: P2| {
         let d = b - a;
         let f = if d.dot(d) > 0.0 { ((q - a).dot(d) / d.dot(d)).clamp(0.0, 1.0) } else { 0.0 };

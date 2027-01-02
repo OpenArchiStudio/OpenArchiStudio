@@ -978,7 +978,25 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     let saved = m.with_model_options(Some(scheme));
     assert!(Look::of_3d(&saved).shows_part(stair, headroom));
     let viewed = view3d::parts::for_view(&saved, None, 0, &|| false).unwrap();
-    assert!(viewed.iter().any(|s| s.owner() == stair && matches!(s,Solid::Mesh{cut:false,tris,..} if !tris.is_empty())));
+    let Some(Element::Stair(st)) = saved.elements.get(stair) else { panic!("missing stair") };
+    let (steps, rise, _) = saved.flight(st);
+    let (base, top) = saved.stair_span(st);
+    let riser_skin = |s: &Solid| match s {
+        Solid::Mesh { owner, part, cut: false, tris, .. } if *owner == stair && *part == u32::from(StairPart::Risers.tag()) => {
+            Some(tris.clone())
+        }
+        _ => None,
+    };
+    let faces = viewed.iter().find_map(riser_skin).expect("schematic stair risers");
+    assert_eq!(faces.len(), steps as usize * 2);
+    for (i, face) in faces.chunks_exact(2).enumerate() {
+        let z = base + i as f64 * rise;
+        let [a, b, c] = face[0];
+        assert_eq!(face[1], [a, c, [a[0], a[1], c[2]]]);
+        assert_eq!([b[0], b[1]], [c[0], c[1]]);
+        assert!((a[2] - z).abs() < 1e-6 && (b[2] - z).abs() < 1e-6 && (c[2] - z - rise).abs() < 1e-6);
+    }
+    assert!((faces.last().unwrap()[2][2] - top).abs() < 1e-6);
     assert!(viewed.iter().any(|s| s.owner() == rail && matches!(s,Solid::Mesh{cut:false,tris,..} if tris.len()==2)));
     assert_eq!(geometry(&saved), physical);
     drop(saved);
@@ -988,6 +1006,16 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     assert!(!Look::of_3d(m).shows_part(stair, headroom));
     assert_eq!(count(&drawing(&m.with_model_options(Some(full))), stair), n);
     assert_eq!(geometry(m), physical);
+    // Imported flights can be stored as editable riser sketches. The
+    // stepped surface must reach the same landings after conversion.
+    s.execute("stair_sketch", &serde_json::json!({"id":stair})).unwrap();
+    let sketched = view3d::parts::for_view(&s.model, None, 0, &|| false).unwrap();
+    let center = |p: &[[f64; 3]; 3]| std::array::from_fn::<_, 3, _>(|i| (p[0][i] + p[2][i]) * 0.5);
+    let skin = sketched.iter().find_map(riser_skin).expect("schematic sketch risers");
+    assert_eq!(faces.len(), skin.len());
+    for (a, b) in faces.iter().zip(&skin).step_by(2) {
+        assert!(center(a).into_iter().zip(center(b)).all(|(a, b)| (a - b).abs() < 1e-6));
+    }
 }
 
 #[test]

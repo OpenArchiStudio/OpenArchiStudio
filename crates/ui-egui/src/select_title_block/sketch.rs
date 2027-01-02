@@ -448,22 +448,16 @@ pub(super) fn parts(ui: &mut Ui, parts: &mut openarchistudio_core::model_options
                 for i in 0..5 {
                     let x = 18. + i as f32 * 12.;
                     let y = 51. - i as f32 * 7.;
-                    if !s.schematic {
-                        stair.extend([[x, y - 7.], [x + 12., y - 7.]]);
-                        p.line([x, y - 7.], [x + 21., y - 16.]);
-                        p.line([x + 21., y - 16.], [x + 33., y - 16.]);
-                        if i == 4 {
-                            p.line([x + 12., y - 7.], [x + 33., y - 16.]);
-                        }
+                    stair.extend([[x, y - 7.], [x + 12., y - 7.]]);
+                    p.line([x, y - 7.], [x + 21., y - 16.]);
+                    p.line([x + 21., y - 16.], [x + 33., y - 16.]);
+                    if i == 4 {
+                        p.line([x + 12., y - 7.], [x + 33., y - 16.]);
                     }
                 }
-                if s.schematic {
-                    stair.push([78., 16.]);
-                    p.line([18., 51.], [39., 42.]);
-                    p.line([39., 42.], [99., 7.]);
-                    p.line([99., 7.], [78., 16.]);
+                if !s.schematic {
+                    stair.extend([[78., 23.], [18., 58.], [18., 51.]]);
                 }
-                stair.extend([[78., 23.], [18., 58.], [18., 51.]]);
                 p.path(&stair, p.ink);
                 if s.headroom {
                     p.dashed([12., 38.], [72., 3.]);
