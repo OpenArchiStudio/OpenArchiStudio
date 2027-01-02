@@ -1031,6 +1031,44 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     for (a, b) in faces.iter().zip(&skin).step_by(2) {
         assert!(center(a).into_iter().zip(center(b)).all(|(a, b)| (a - b).abs() < 1e-6));
     }
+
+    // Both side stringers and the carriage can be present in one type.
+    // Their drawing switches must not resize the physical treads.
+    let mut s = house();
+    s.execute(
+        "type",
+        &serde_json::json!({"category":"stair","name":"Open flight","construction":"stringers",
+        "stringer_width":60,"stringer_depth":250,"carriage_width":120,"carriage_depth":240}),
+    )
+    .unwrap();
+    let flight =
+        s.execute("stair", &serde_json::json!({"type":"Open flight","start":[1200,900],"angle":90,"railings":false})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    let m = s.model_mut();
+    let geometry =
+        |m: &Model| view3d::solids(m).into_iter().filter(|s| s.owner() == flight).flat_map(|s| s.triangles()).collect::<Vec<_>>();
+    let physical = geometry(m);
+    assert!(!physical.is_empty());
+    m.model_options.sets.insert(scheme, Combination { name: "Study".into(), ..Default::default() });
+    m.model_options.plan = Some(scheme);
+    let strokes = |m: &Model| count(&drawing(m), flight);
+    let all = strokes(m);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.support_symbols.carriage = false;
+    let sides = strokes(m);
+    let support = &mut m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.support_symbols;
+    support.carriage = true;
+    support.stringers = false;
+    let middle = strokes(m);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.supports = false;
+    let none = strokes(m);
+    assert!(all > sides && sides > middle && middle > none);
+    assert_eq!(all - sides, middle - none);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.ceiling = true;
+    let reflected = strokes(m);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.reflected_support_symbols.stringers = false;
+    assert!(strokes(m) < reflected);
+    assert_eq!(geometry(m), physical);
 }
 
 #[test]

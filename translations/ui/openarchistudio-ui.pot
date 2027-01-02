@@ -4108,6 +4108,7 @@ msgstr ""
 msgid "Card: {}"
 msgstr ""
 
+#: crates/ui-egui/src/select_title_block/sketch.rs
 #: crates/ui-egui/src/stairsettings.rs
 msgid "Carriage"
 msgstr ""
@@ -27841,6 +27842,7 @@ msgstr ""
 msgid "Stringer Width"
 msgstr ""
 
+#: crates/ui-egui/src/select_title_block/sketch.rs
 #: crates/ui-egui/src/stairsettings.rs
 msgid "Stringers"
 msgstr ""

@@ -105,12 +105,15 @@ fn component_options(v: Data<'_>, count_at: usize, mut partial: impl FnMut(&str)
         stair.path = plan & 1 != 0;
         stair.numbers = plan & 2 != 0;
         stair.direction_text = plan & 4 != 0;
-        stair.supports = plan & 0xe0 != 0;
+        // The global switch can hide both members without losing a
+        // selection. Wall-fixed treads have no separate support in plan.
+        let supports = |mask: u8| {
+            let on = mask & 0xe0 != 0;
+            (on, model_options::SupportSymbols { carriage: !on || mask & 0x20 != 0, stringers: !on || mask & 0x40 != 0 })
+        };
+        (stair.supports, stair.support_symbols) = supports(plan);
         stair.reflected_path = reflected & 1 != 0;
-        stair.reflected_supports = reflected & 0xe0 != 0;
-        if [plan, reflected].iter().any(|bits| !matches!(bits & 0xe0, 0 | 0xe0)) {
-            partial("individual stair support symbols combined");
-        }
+        (stair.reflected_supports, stair.reflected_support_symbols) = supports(reflected);
     } else {
         partial("unsupported stair component settings");
     }
@@ -162,8 +165,12 @@ pub(super) fn unmapped_view_settings(db: &Records, book: &model_options::Book) -
         let Ok(Some((name, count))) = global_directory(v) else { continue };
         let (Ok(version), Ok(units)) = (v.short(45), v.int(name)) else { continue };
         let start = name + 4 + 2 * units;
-        if let Some(prefix) = v.0.get(start..count - 89) {
-            settings.insert(key.to_string(), json!({"revision":version, "prefix":prefix}));
+        if let Some(prefix) = v.0.get(start..count - 89)
+            && let Ok(components) = v.bytes(count - 89, 89)
+        {
+            // Keep the entire versioned block, including symbols without
+            // a native counterpart and unknown detail levels.
+            settings.insert(key.to_string(), json!({"revision":version, "prefix":prefix, "components":components}));
         }
     }
     settings

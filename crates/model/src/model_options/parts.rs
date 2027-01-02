@@ -40,6 +40,19 @@ impl CurtainParts {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
+pub struct SupportSymbols {
+    pub carriage: bool,
+    pub stringers: bool,
+}
+
+impl Default for SupportSymbols {
+    fn default() -> Self {
+        Self { carriage: true, stringers: true }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct StairParts {
     pub schematic: bool,
     pub headroom: bool,
@@ -48,11 +61,13 @@ pub struct StairParts {
     pub risers: bool,
     pub landings: bool,
     pub supports: bool,
+    pub support_symbols: SupportSymbols,
     pub finishes: bool,
     pub path: bool,
     pub direction_text: bool,
     pub reflected_path: bool,
     pub reflected_supports: bool,
+    pub reflected_support_symbols: SupportSymbols,
     pub cut_mark: bool,
     pub numbers: bool,
 }
@@ -67,11 +82,13 @@ impl Default for StairParts {
             risers: true,
             landings: true,
             supports: true,
+            support_symbols: SupportSymbols::default(),
             finishes: true,
             path: true,
             direction_text: true,
             reflected_path: true,
             reflected_supports: true,
+            reflected_support_symbols: SupportSymbols::default(),
             cut_mark: true,
             numbers: true,
         }

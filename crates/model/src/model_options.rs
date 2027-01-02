@@ -6,7 +6,7 @@ pub use openarchistudio_oas::model_options::{Choice, Control, Field, Library, Pr
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 mod parts;
-pub use parts::{CurtainParts, PartDetail, Parts, RailingParts, StairParts};
+pub use parts::{CurtainParts, PartDetail, Parts, RailingParts, StairParts, SupportSymbols};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

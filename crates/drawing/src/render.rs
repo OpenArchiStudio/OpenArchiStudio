@@ -8948,6 +8948,7 @@ pub(crate) struct StairSubs {
     ways: Option<crate::model::PlanShows>,
     ceiling: bool,
     direction_text: bool,
+    supports: crate::model_options::SupportSymbols,
     /// Which of a railing's parts' subcategories ([`crate::graphics::RAILING_SUBS`]) it hides.
     railing: [bool; 4],
     symbols: crate::model_options::RailingParts,
@@ -8970,6 +8971,7 @@ impl StairSubs {
             ways,
             ceiling: stair.ceiling,
             direction_text: stair.direction_text && !stair.ceiling,
+            supports: if stair.ceiling { stair.reflected_support_symbols } else { stair.support_symbols },
             fade,
             ..StairSubs::default()
         };
@@ -9267,6 +9269,7 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
     // inside each side.
     let nosing = kind.filter(|t| !t.free_flight(st)).map_or(0.0, stairs::reach);
     let stringer = kind.and_then(|t| t.side_stringers()).map_or(0.0, |(w, _)| w);
+    let carriage = kind.and_then(|t| t.centre_stringer()).filter(|_| subs.supports.carriage);
     for run in &l.runs {
         let half = run.width / 2.0;
         let at = |along: f64, across: f64| run.start + run.u * along + run.u.perp() * across;
@@ -9292,23 +9295,34 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
                 line(d, at(edge, -half + stringer), at(edge, half - stringer), run.z.0 + k * each > cut + 1e-6, P::Runs);
             }
         }
-        if stringer > 0.0 && stringer < half {
-            for side in [-half + stringer, half - stringer] {
-                if split > 0.0 {
-                    line(d, at(0.0, side), at(split, side), false, P::Supports);
-                }
-                if split < run.length {
-                    line(d, at(split, side), at(run.length, side), true, P::Supports);
-                }
-            }
-        }
-        for side in [-half, half] {
-            let part = if stringer > 0.0 { P::Supports } else { P::Runs };
+        let edge = |d: &mut Drawing, side, part| {
             if split > 0.0 {
                 line(d, at(0.0, side), at(split, side), false, part);
             }
             if split < run.length {
                 line(d, at(split, side), at(run.length, side), true, part);
+            }
+        };
+        if stringer > 0.0 && stringer < half && subs.supports.stringers {
+            for side in [-half + stringer, half - stringer] {
+                edge(d, side, P::Supports);
+            }
+        }
+        if stringer == 0.0 || subs.supports.stringers {
+            let part = if stringer > 0.0 { P::Supports } else { P::Runs };
+            for side in [-half, half] {
+                edge(d, side, part);
+            }
+        }
+        // A central beam can coexist with both side stringers. Its two
+        // edges follow the same cut and line overrides as the flight.
+        if let Some((width, _)) = carriage
+            && run.risers > 1
+        {
+            let c = (width / 2.0).min(half);
+            if c < half && !(subs.supports.stringers && stringer > 0.0 && (half - stringer - c).abs() < 1e-6) {
+                edge(d, -c, P::Supports);
+                edge(d, c, P::Supports);
             }
         }
         // The break mark: across the run on the slant, as the type draws it.
@@ -9333,7 +9347,10 @@ fn flights(d: &mut Drawing, m: &Model, st: &Stair, l: &stairs::Layout, cut: f64,
             })
     };
     // A stringed stair's stringers round its landings, where its type has them: their inner edges.
-    let round = kind.filter(|t| t.landing_stringers && !t.monolithic()).and_then(|t| t.side_stringers().or_else(|| t.centre_stringer()));
+    let round = kind.filter(|t| t.landing_stringers && !t.monolithic()).and_then(|t| match t.side_stringers() {
+        Some(pair) => subs.supports.stringers.then_some(pair),
+        None => carriage,
+    });
     for pad in &l.pads {
         let over = pad.z > cut + 1e-6;
         let part = if pad.tread { P::Runs } else { P::Landings };
