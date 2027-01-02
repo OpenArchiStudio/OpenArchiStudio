@@ -944,6 +944,45 @@ impl Elevation {
             clip: openarchistudio_core::model::SectionBox { min, max, on: true },
         })
     }
+    /// An exterior elevation can keep a depth line inside the set of
+    /// walls actually projected by its source document. A wall cut by
+    /// that line is not evidence that the view extends beyond it.
+    fn recover_depth(&mut self, walls: impl Iterator<Item = ([P2; 4], (f64, f64))>) -> bool {
+        let [rx, ry, _] = self.right;
+        let (axis, sign) = if ry.abs() < 1e-10 {
+            (1, rx.signum())
+        } else if rx.abs() < 1e-10 {
+            (0, -ry.signum())
+        } else {
+            return false;
+        };
+        let station = 1 - axis;
+        let (min, max) = (self.clip.min, self.clip.max);
+        let far = if sign < 0. { -min[axis] } else { max[axis] };
+        let mut limit = far;
+        let mut beyond = false;
+        for (corners, (base, top)) in walls {
+            if base >= max[2] || top <= min[2] {
+                continue;
+            }
+            let xy = corners.map(|P2(x, y)| [x, y]);
+            if xy.iter().all(|p| p[station] <= min[station]) || xy.iter().all(|p| p[station] >= max[station]) {
+                continue;
+            }
+            beyond |= xy.iter().all(|p| sign * p[axis] > far);
+            for p in xy {
+                limit = limit.max(sign * p[axis]);
+            }
+        }
+        if beyond {
+            if sign < 0. {
+                self.clip.min[axis] = -limit - 0.05;
+            } else {
+                self.clip.max[axis] = limit + 0.05;
+            }
+        }
+        beyond
+    }
     fn project_back(self, [s, h]: [f64; 2]) -> [f64; 3] {
         let r = P2(self.right[0], self.right[1]);
         let p = self.near + r * (s - self.near.dot(r));
@@ -1127,6 +1166,29 @@ fn fixed_plan_origin_uses_the_independent_pick_on_the_dimension_station() {
     assert_eq!(fixed_drawing_origin(w, [1925., 1700., 0.], [1., 0., 0.], [0.; 3], None), pick);
     assert_eq!(fixed_drawing_origin(w, [2300., 820., 0.], [0., 1., 0.], [2300., 760., 0.], None), pick);
     assert_eq!(fixed_drawing_origin(w, [1125., 1420., 0.], [0.6, 0.8, 0.], [0.; 3], None), pick);
+}
+
+#[test]
+fn exterior_depth_needs_a_whole_projected_wall_beyond_the_far_line() {
+    let wall = |x, y| ([P2(x, y), P2(x + 200., y), P2(x + 200., y + 100.), P2(x, y + 100.)], (0., 3000.));
+    let mut v = Elevation::from_planes([0., 0., 0., 5000.], [-800., 0., -800., 5000.], [0., 3200.]).unwrap();
+    let mut clip = v.clip;
+    let above = (wall(-9000., 500.).0, (4000., 5000.));
+    let outside = [wall(200., 100.), wall(-950., 200.), wall(-7000., -400.), above];
+    assert!(!v.recover_depth(outside.into_iter()));
+    assert_eq!(v.clip, clip);
+    assert!(v.recover_depth(outside.into_iter().chain([wall(-3200., 500.), wall(-2000., 600.)])));
+    clip.min[0] = -3200.05;
+    assert_eq!(v.clip, clip);
+    assert!(!v.recover_depth([wall(-3200., 500.)].into_iter()));
+
+    let mut v = Elevation::from_planes([0., 0., 5000., 0.], [0., 800., 5000., 800.], [0., 3200.]).unwrap();
+    let mut clip = v.clip;
+    assert!(v.recover_depth([wall(100., 1200.)].into_iter()));
+    clip.max[1] = 1300.05;
+    assert_eq!(v.clip, clip);
+    let mut oblique = Elevation::from_planes([0., 0., 500., 500.], [-400., 400., 100., 900.], [0., 3200.]).unwrap();
+    assert!(!oblique.recover_depth([wall(100., 1200.)].into_iter()));
 }
 
 #[test]
@@ -1600,10 +1662,25 @@ impl Project<'_> {
         let &[[x, y, a, z]] = lines.main.as_slice() else { return Err("unsupported elevation contour".into()) };
         let [p, q, c, d] = lines.far;
         let [lo, hi] = lines.crop;
-        let elevation = Elevation::from_planes([x, y, a, z], [p, q, c, d], [lo, hi])?;
+        let mut elevation = Elevation::from_planes([x, y, a, z], [p, q, c, d], [lo, hi])?;
         let members: std::collections::BTreeSet<_> =
             db.many(v, "document-element").into_iter().filter_map(|id| linked_model(db, db.get(id))).collect();
         require(!members.is_empty(), "no elevation elements")?;
+        let m = &self.session.model;
+        let walls = members.iter().filter_map(|&g| {
+            use openarchistudio_core::walls::{faces, heights};
+            let Element::Wall(w) = m.elements.get(g)? else { return None };
+            if w.axis_only() || w.arc != 0. || w.slant != 0. || !w.plan_profile.is_empty() {
+                return None;
+            }
+            let normal = (w.end - w.start).unit().perp();
+            let (outer, inner) = faces(m, w);
+            let corners = [w.start + normal * outer, w.end + normal * outer, w.end + normal * inner, w.start + normal * inner];
+            Some((corners, heights(m, w)))
+        });
+        if elevation.recover_depth(walls) {
+            self.report.partial(id, "elevation depth extended to include projected wall faces");
+        }
         let [rx, ry, _] = elevation.right;
         let (left, right) = (x * rx + y * ry, a * rx + z * ry);
         let default = SourceView {
