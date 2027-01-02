@@ -349,10 +349,12 @@ impl Compatibility {
                         None => "host_bounds",
                     },
                 };
-                let evidence = (link, source);
+                // Neighbouring spans may name different hosts or corners
+                // even though both picks have the same kind.
+                let evidence = (link, source, a.as_ref());
                 let previous = witnesses.entry(key).or_insert(evidence);
                 if *previous != evidence {
-                    *previous = ("unresolved", None);
+                    *previous = ("unresolved", None, None);
                     missing.remove(&key);
                 } else if let Some(record) = source.and_then(Self::source_record) {
                     missing.insert(key, json!({"reason":link, "view":d.view, "chain":chain.source, "source":record}));
@@ -360,7 +362,7 @@ impl Compatibility {
             }
         }
         let mut links = BTreeMap::<_, usize>::new();
-        for (kind, _) in witnesses.into_values() {
+        for (kind, _, _) in witnesses.into_values() {
             *links.entry(kind).or_default() += 1;
         }
         json!({"segments":segments,"detached_segments":detached,"witnesses":links,"missing":missing})
@@ -1815,6 +1817,28 @@ mod tests {
         let report = Compatibility::dimensions(&m);
         assert_eq!(report["witnesses"]["unresolved"], 2);
         assert!(report["missing"].get(keys[1].to_string()).is_none());
+        use openarchistudio_core::{
+            geom::P2,
+            model::{DimensionHost, WitnessAttachment},
+        };
+        let host = Guid::new();
+        let set = |m: &mut Model, i: usize, element, key| {
+            let Some(Element::Dimension3D(d)) = m.elements.get_mut(ids[i]) else { panic!() };
+            let c = d.chain.as_mut().unwrap();
+            c.witness_sources[1 - i] = None;
+            c.anchors[1 - i] = Some(DimensionHost {
+                element,
+                bounds: [[0.; 3]; 2],
+                attachment: Some(WitnessAttachment::WallVertex { key, point: P2(200., 0.) }),
+            });
+        };
+        set(&mut m, 0, host, 4);
+        set(&mut m, 1, host, 4);
+        assert_eq!(Compatibility::dimensions(&m)["witnesses"]["wall_vertex"], 1);
+        set(&mut m, 1, host, 5);
+        assert_eq!(Compatibility::dimensions(&m)["witnesses"]["unresolved"], 2);
+        set(&mut m, 1, Guid::new(), 4);
+        assert_eq!(Compatibility::dimensions(&m)["witnesses"]["unresolved"], 2);
     }
 
     #[test]
