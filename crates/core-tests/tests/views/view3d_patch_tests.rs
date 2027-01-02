@@ -338,6 +338,39 @@ fn structural_edits_keep_the_same_scene_and_mesh_as_a_full_build() {
         assert!([wall, door, window].iter().all(|id| under.gone.contains(id)), "the wall and both inserts moved");
     }
     assert_eq!((kept.made.patches, kept.made.whole), (count, 0));
+
+    // An ordinary slab and a straight cross member overlap the swept
+    // bounds but neither joins a beam curved in elevation.
+    let mut s = house();
+    s.script(
+        r#"beam {"points":[[4000,1600],[4000,4600]],"offset":600}
+        beam {"points":[[1800,3000],[6200,3000]],"offset":0,"rise":650,"tangent_segments":48}"#,
+    )
+    .unwrap();
+    let beams = of(&s, "beam");
+    let (cross, arch, floor) = (beams[0], beams[1], of(&s, "floor")[0]);
+    let mut kept = Kept::of(&s);
+    kept.run(&mut s, "modify", &json!({"id":arch,"rise":810}));
+    let reach = &kept.scene.under.as_ref().unwrap().reached;
+    assert!(reach.contains(&arch) && !reach.contains(&cross) && !reach.contains(&floor));
+    kept.run(&mut s, "undo", &json!({}));
+    kept.run(&mut s, "redo", &json!({}));
+
+    // The edit must still propagate into a lower priority wall seat.
+    s.script(
+        r#"material {"name":"Masonry bed","building":{"priority":250}}
+        material {"name":"Precast lintel","building":{"priority":720}}
+        type {"category":"wall","name":"Pier","layers":[{"function":"structure","thickness":300,"material":"Masonry bed"}]}
+        type {"category":"beam","name":"Lintel","width":250,"depth":180,"material":"Precast lintel"}
+        wall {"type":"Pier","points":[[4000,13000],[4000,15000]],"height":3200,"location":"center"}
+        beam {"type":"Lintel","points":[[1800,14000],[6200,14000]],"offset":1300,"rise":600}"#,
+    )
+    .unwrap();
+    let pier = *of(&s, "wall").last().unwrap();
+    let lintel = *of(&s, "beam").last().unwrap();
+    let mut kept = Kept::of(&s);
+    kept.run(&mut s, "modify", &json!({"id":lintel,"rise":850}));
+    assert!(kept.scene.under.as_ref().unwrap().reached.contains(&pier));
 }
 
 #[test]

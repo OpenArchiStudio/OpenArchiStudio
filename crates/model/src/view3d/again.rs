@@ -52,6 +52,23 @@ pub trait Kept {
     fn bounds_of(made: &Self::Of) -> Option<[P3; 2]>;
 }
 
+/// An elevation arc can cut a wall seat, but cannot take part in an
+/// end mitre, a crossing of rectangular runs or an automatic slab cut.
+/// A framed floor or roof can still rest on the beam and a stair can
+/// meet it overhead. Explicit dependencies are followed separately.
+fn near_arc(m: &Model, beam: Id, id: Id, index: &crate::walls::Index) -> bool {
+    if m.solid_target(id) {
+        return true;
+    }
+    match m.elements.get(id) {
+        Some(Element::Wall(_)) => crate::walls::beam_precedes(m, id, beam, Some(index)),
+        Some(Element::Floor(f)) => m.floor_framing(f).is_some(),
+        Some(Element::Roof(r)) => m.roof_framing(r).is_some(),
+        Some(Element::Stair(_) | Element::FramingSystem(_) | Element::FramingMember(_)) => true,
+        _ => false,
+    }
+}
+
 /// The elements of `after` an edit from `before` reaches in what `kept` holds, each made again: what the edit touched, with what
 /// points at it and what it points at, and what touches (grown by [`REACH`]) one that came out otherwise, until none does.
 pub fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Made<K::Of> {
@@ -161,14 +178,19 @@ pub fn made_again_of<K: Kept>(
         let mut own = kept.make(after, &fresh, &index);
         // Where what came out otherwise was and is: what the edit touched (gone, too) and what was made unlike before.
         let mut regions: Vec<[P3; 2]> = Vec::new();
+        let mut single = None;
         moved = Vec::new();
         for id in wanted.iter().filter(|id| !made.contains_key(id)) {
             let now = own.get(id);
             if changed.contains(id) || kept.differs(*id, now) {
+                let prior = regions.len();
                 regions.extend(kept.bounds(*id));
                 regions.extend(now.and_then(K::bounds_of));
                 regions.extend(shaft_reach(before, *id));
                 regions.extend(shaft_reach(after, *id));
+                if regions.len() > prior {
+                    single = (prior == 0).then_some(*id);
+                }
                 // Both directions of the edited elements' links were already followed above.
                 if !changed.contains(id) {
                     moved.push(*id);
@@ -193,6 +215,17 @@ pub fn made_again_of<K: Kept>(
         pending.extend(old.walls_near_at(&near, thickest + REACH));
         pending.extend(new.walls_near_at(&near, thickest + REACH));
         pending.extend(empty.get_or_insert_with(|| kept.empty(after)).iter().copied());
+        // Restrict only this round's spatial candidates. Keep the usual
+        // propagation when an arc straightens, another solid changed too,
+        // or a newly cut wall goes on to affect its own neighbours.
+        if let Some(beam) = single
+            && [before, after].iter().all(|m| {
+                matches!(m.elements.get(beam), Some(e @ Element::Beam(r)) if r.rise != 0.
+                && m.run_geom(e).is_some_and(|g| g.half_angle != 0.))
+            })
+        {
+            pending.retain(|&id| near_arc(before, beam, id, &index) || near_arc(after, beam, id, &index));
+        }
         // A placed object gets its geometry through its own definition,
         // host and explicit references. Nearby edits alone cannot alter
         // a free copy. References are followed separately in both directions
