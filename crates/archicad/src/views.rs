@@ -991,6 +991,13 @@ impl Elevation {
         let p = self.near + r * (s - self.near.dot(r));
         [p.0, p.1, h]
     }
+
+    // A vertex reference identifies a corner in the model. In an
+    // elevation only its station survives projection onto the paper.
+    fn corner_axis(self, corner: P2, origin: [f64; 3]) -> Option<P2> {
+        let u = P2(self.right[0], self.right[1]);
+        (u.dot(corner - P2(origin[0], origin[1])).abs() < 0.001).then_some(u)
+    }
 }
 
 #[test]
@@ -1203,6 +1210,8 @@ fn fixed_section_origin_uses_station_and_height_in_the_drawing_plane() {
     bytes[116..124].copy_from_slice(&1.5_f64.to_le_bytes());
     let saved = p.project_back([0., 0.]);
     let target = [400., 3250., 1500.];
+    assert_eq!(p.corner_axis(P2(150., 3250.0002), target), Some(P2(0., 1.)));
+    assert_eq!(p.corner_axis(P2(400., 3250.01), target), None);
     for (end, axis) in [([3250., 2300.], [0., 1., 0.]), ([4000., 1500.], [0., 0., 1.])] {
         let at = p.project_back(end);
         assert_eq!(fixed_drawing_origin(Data(&bytes), at, axis, saved, Some(p)), target);
@@ -1872,9 +1881,10 @@ impl Project<'_> {
             }
             let mut snaps = BTreeMap::new();
             let mut vertices = BTreeMap::new();
+            let spatial = db.is(key, "document-db");
             for &w in &witnesses {
                 let mut reference = base_snaps[&w];
-                if db.is(key, "document-db")
+                if (spatial || plane.is_some() && db.get(w).0.len() == 349)
                     && let Snap::Model(g) = reference
                     && let Some(&slab) = slab_ids.get(&g)
                     && let Some(index) = vertex_key(db.get(w))
@@ -1882,7 +1892,7 @@ impl Project<'_> {
                 {
                     if let Some(&point) = points.get(&index) {
                         vertices.insert(w, point);
-                    } else {
+                    } else if spatial {
                         // Vertex IDs are unsigned 32-bit fields in the source.
                         reference = Snap::Lost(missing_vertex(db, native_guid(w), g, index as u32));
                     }
@@ -1974,14 +1984,23 @@ impl Project<'_> {
                     let hosts = std::array::from_fn(|i| {
                         let Snap::Model(g) = *snaps.get(&[first, last][i])? else { return None };
                         let mut point = origins[i];
-                        if let Some(&P2(x, y)) = vertices.get(&[first, last][i]) {
-                            point = [x, y, point[2]];
+                        let mut projected = None;
+                        if let Some(&corner) = vertices.get(&[first, last][i]) {
+                            projected = plane.and_then(|p| p.corner_axis(corner, point));
+                            if spatial || projected.is_some() {
+                                point = [corner.0, corner.1, point[2]];
+                            }
                         }
                         let mut anchor = boxes.get(&m.elements.id(g)?)?.anchor(m, g, point);
-                        // Preserve the saved station as the measurement baseline.
-                        // Resolution applies the shift to the current corner exactly once.
-                        if let Some(openarchistudio_core::model::WitnessAttachment::Boundary { vertex, .. }) = &mut anchor.attachment {
-                            *vertex = P2(origins[i][0], origins[i][1]);
+                        if let Some(openarchistudio_core::model::WitnessAttachment::Boundary { vertex, projection, .. }) =
+                            &mut anchor.attachment
+                        {
+                            // Keep the real corner as the baseline for a projection.
+                            // A spatial witness instead carries its own model point.
+                            *projection = projected;
+                            if projection.is_none() {
+                                *vertex = P2(origins[i][0], origins[i][1]);
+                            }
                         }
                         if anchor.attachment.is_none()
                             && matches!(m.elements.get(g), Some(Element::DetailLine(_) | Element::FilledRegion(_)))

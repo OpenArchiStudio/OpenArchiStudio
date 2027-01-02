@@ -1743,6 +1743,10 @@ pub enum WitnessAttachment {
         vertex: P2,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         adjacent: Option<WitnessEdge>,
+        /// Horizontal axis of a vertical drawing plane. The sketch corner
+        /// can be well behind the witness drawn in the elevation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        projection: Option<P2>,
     },
     Object {
         at: [f64; 3],
@@ -1756,9 +1760,10 @@ impl WitnessAttachment {
             Self::Drawing { line, parameter, point: P2(x, y) } => {
                 !line.is_nil() && parameter.is_finite() && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
             }
-            Self::Boundary { line, vertex: P2(x, y), adjacent, .. } => {
+            Self::Boundary { line, vertex: P2(x, y), adjacent, projection, .. } => {
                 !line.is_nil()
                     && adjacent.is_none_or(|edge| edge.line != line && edge.line.pending().is_none())
+                    && projection.is_none_or(|u| (u.dot(u) - 1.).abs() < 1e-8)
                     && x.abs() <= MAX_COORD
                     && y.abs() <= MAX_COORD
             }

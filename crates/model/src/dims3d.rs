@@ -126,7 +126,7 @@ fn boundary_snap(f: &crate::model::Floor, q: crate::geom::P2) -> Option<crate::m
     // a line passing through the same coordinates proves nothing.
     let mut others = ends.filter(|&(id, _, v)| id != line && v.dist(vertex) <= 1e-6);
     let adjacent = others.next().and_then(|(line, end, _)| others.next().is_none().then_some(crate::model::WitnessEdge { line, end }));
-    Some(crate::model::WitnessAttachment::Boundary { line, end, vertex, adjacent })
+    Some(crate::model::WitnessAttachment::Boundary { line, end, vertex, adjacent, projection: None })
 }
 
 impl HostGeometry {
@@ -233,7 +233,7 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
                     let [u, v] = drawing_axes(m, view);
                     delta = add(mul(u, q.0), mul(v, q.1));
                 }
-                Some(WitnessAttachment::Boundary { line, end, vertex, adjacent }) => {
+                Some(WitnessAttachment::Boundary { line, end, vertex, adjacent, projection }) => {
                     let corner = |id, end| {
                         let Element::Floor(f) = m.elements.get(k)? else { return None };
                         let s = f.sketch.iter().find(|s| s.guid == id)?;
@@ -245,8 +245,10 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
                         chain.detached = true;
                         continue;
                     };
-                    delta[0] = q.0 - vertex.0;
-                    delta[1] = q.1 - vertex.1;
+                    let moved = q - vertex;
+                    let shift = projection.map_or(moved, |u| u * u.dot(moved));
+                    delta[0] = shift.0;
+                    delta[1] = shift.1;
                 }
                 Some(WitnessAttachment::Object { at, extent }) => {
                     if let Some(frame) = h.frame {

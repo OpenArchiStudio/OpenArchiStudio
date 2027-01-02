@@ -696,6 +696,18 @@ mod chain {
         };
         let neighbour = span(-500, 0, [Guid::new(), shared], None);
         let measured = span(0, 400, [shared, Guid::new()], Some(anchor));
+        // A second view projects this very corner onto a plane in front
+        // of the slab. Depth changes must not displace its witness line.
+        let Some(Element::Dimension3D(mut projected)) = m.elements.get(measured).cloned() else { panic!() };
+        let chain = projected.chain.as_mut().unwrap();
+        chain.source = Guid::new();
+        chain.witnesses = [Guid::new(), Guid::new()];
+        chain.origins = [[0., -100., 0.], [400., -100., 0.]];
+        let Some(crate::model::WitnessAttachment::Boundary { projection, .. }) = &mut chain.anchors[1].as_mut().unwrap().attachment else {
+            panic!("missing corner");
+        };
+        *projection = Some(P2(1., 0.));
+        let projected = m.insert(Element::Dimension3D(projected));
         let (mut saved, warnings) = Model::read(&m.to_json().unwrap()).unwrap();
         assert!(warnings.is_empty());
         let cam = Camera { width: 1200, height: 900, azimuth: -90., elevation: 90., target: [0.; 3], scale: 0.5, lens: None };
@@ -707,17 +719,22 @@ mod chain {
         assert_eq!(read(&saved), 400.);
         // The extents are unchanged. Only the outgoing edge still identifies the moved corner.
         let Some(Element::Floor(f)) = saved.elements.get_mut(slab) else { panic!("missing floor") };
-        f.boundary[1] = P2(700., 0.);
+        f.boundary[1] = P2(700., 100.);
         f.sketch[0] = SketchLine::new(f.boundary[0], f.boundary[1]);
         f.sketch[1].curve = crate::curves::Curve::line(f.boundary[1], f.boundary[2]);
         saved.sync_library();
         assert_eq!(read(&saved), 700.);
         assert!(visible(&saved, measured));
+        let Some(Element::Dimension3D(d)) = saved.elements.get(projected) else { panic!() };
+        let live = resolved(&saved, d, &current_bounds(&saved, std::iter::once(d)));
+        assert_eq!(length(&live), 700.);
+        assert_eq!(live.chain.unwrap().origins[1], [700., -100., 0.]);
         // A coincident replacement with a new identity cannot own this witness.
         let Some(Element::Floor(f)) = saved.elements.get_mut(slab) else { panic!("missing floor") };
         f.sketch[1] = SketchLine::new(f.boundary[1], f.boundary[2]);
         saved.sync_library();
         assert!(!visible(&saved, measured));
+        assert!(!visible(&saved, projected));
         assert!(visible(&saved, neighbour));
         assert_eq!(saved.elements.get(measured), m.elements.get(measured));
         assert!(visible(&m, measured));
