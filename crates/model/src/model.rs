@@ -1936,6 +1936,14 @@ pub struct Note {
     pub runs: Vec<crate::text::Run>,
 }
 
+impl Note {
+    /// An explicitly sized placeholder can reserve space on a drawing.
+    /// Keep its literal spaces and alignment when lettering is added later.
+    pub fn is_space_placeholder(&self) -> bool {
+        self.alignment_width.is_some() && !self.text.is_empty() && self.text.bytes().all(|c| c == b' ')
+    }
+}
+
 /// One of nine points of a text's block: its corners, the middles of its sides and its centre.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -12961,7 +12969,7 @@ impl Model {
                 if len > crate::text::MAX_NOTE {
                     return Err(format!("{who}: its text is {len} characters long; a note holds up to {}", crate::text::MAX_NOTE));
                 }
-                if n.text.trim().is_empty() {
+                if n.text.trim().is_empty() && !n.is_space_placeholder() {
                     return Err(format!("{who}: a text note needs text"));
                 }
                 if n.size.is_some() {

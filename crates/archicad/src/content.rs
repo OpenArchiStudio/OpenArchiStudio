@@ -308,7 +308,7 @@ impl TextBox {
         let parts = paragraphs(v, start, &raw)
             .unwrap_or_else(|_| Paragraphs { text: raw.replace("\r\n", "\n").replace('\r', "\n"), ..Default::default() });
         let text = &parts.text;
-        require(!text.trim().is_empty() && text.chars().count() <= openarchistudio_core::text::MAX_NOTE, "empty or oversized text")?;
+        require(!text.is_empty() && text.chars().count() <= openarchistudio_core::text::MAX_NOTE, "empty or oversized text")?;
         let i = (0..5)
             .filter_map(|links| v.0.len().checked_sub(tail + 33 * links))
             .find(|&at| {
@@ -541,6 +541,7 @@ impl Project<'_> {
     /// A master layout's text as a symbol of its title block, lettered in one of the block's own text types.
     pub(super) fn master_text(&mut self, id: Id, symbols: &mut Vec<Value>, types: &mut BTreeMap<String, TextType>) -> Result<()> {
         let t = TextBox::read(self.db.get(id))?;
+        require(!t.text.trim().is_empty(), "empty master text")?;
         let style = self.lettering(&t)?;
         let name = named(types, &format!("{} {}", t.font, t.size), &style);
         require(types.len() <= openarchistudio_core::object::MAX_TEXT_TYPES, "text types limit")?;
@@ -667,7 +668,7 @@ impl Project<'_> {
         let anchor = |x: usize| if flip { (2 - x) as f64 } else { x as f64 };
         // The first line need not be the widest. A paragraph centred in a
         // left-anchored box uses the box width, even if no line fills it.
-        let alignment_width = t.runs.iter().any(|r| r.align.is_some()).then_some(t.width);
+        let alignment_width = (t.text.bytes().all(|c| c == b' ') || t.runs.iter().any(|r| r.align.is_some())).then_some(t.width);
         let width = alignment_width.unwrap_or_default().max(layout.width);
         let dx = ((t.width - width) * t.justify as f64 - t.width * anchor(t.horizontal)) * 0.5;
         let caps = layout.height - 0.3 * t.size;

@@ -276,7 +276,7 @@ impl NoteEdit {
     /// is nothing to make (a new note left empty, or one as it was).
     pub(crate) fn command(&self, m: &Model) -> Option<(&'static str, Value)> {
         let mut n = self.draft();
-        if n.text.trim().is_empty() {
+        if n.text.trim().is_empty() && (self.id.is_none() || !n.is_space_placeholder()) {
             return None;
         }
         if let (Some(own), Some(Element::Text(was))) = (&mut n.lettering, self.id.and_then(|id| m.elements.get(id)))

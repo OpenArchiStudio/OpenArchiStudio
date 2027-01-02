@@ -364,6 +364,28 @@ fn a_note_has_a_lettering_of_its_own_that_no_other_shares_and_a_type_takes_back(
 }
 
 #[test]
+fn a_space_in_a_sized_text_box_can_be_filled_in_and_restored() {
+    let (mut s, id, _) = drawn(json!({"text":" ", "at":[3000, 2000], "alignment_width":12}));
+    let slot = note(&s, id);
+    assert!(slot.is_space_placeholder());
+    assert_eq!(render::note_layout(&s.model, &slot).width, 12.);
+    for fields in [json!({"alignment_width":null}), json!({"text":""}), json!({"text":"\t"})] {
+        let mut p = fields;
+        p["id"] = json!(id);
+        assert!(s.execute("modify", &p).is_err());
+    }
+    run(&mut s, "modify", json!({"id":id, "text":"A"}));
+    let filled = note(&s, id);
+    assert_eq!(filled.at, slot.at);
+    assert_eq!(filled.alignment_width, slot.alignment_width);
+    assert!(!filled.is_space_placeholder());
+    run(&mut s, "undo", json!({}));
+    assert_eq!(note(&s, id), slot);
+    run(&mut s, "redo", json!({}));
+    assert_eq!(note(&s, id), filled);
+}
+
+#[test]
 fn a_wrapped_note_breaks_at_its_width_and_its_anchor_stays_where_it_was_put() {
     let long = "a rather long line of words that wraps";
     let wrapped = json!({"text": long, "at": [3000, 2000], "alignment_width": 20, "wrap": true, "align": "justify"});
