@@ -1377,7 +1377,7 @@ pub fn holding(k: Kind) -> &'static str {
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(index) = &sc.sheet_index
         && (!(sc.category() == "sheet"
-            || (matches!(sc.category().as_str(), "room" | "region" | "finish" | "wall")
+            || (matches!(sc.category().as_str(), "room" | "region" | "finish" | "wall" | "window")
                 && index.sheets.is_empty()
                 && index.folder.is_none()))
             || index.title.chars().count() > MAX_TEXT

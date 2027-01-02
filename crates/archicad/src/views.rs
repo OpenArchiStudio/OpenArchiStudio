@@ -2,10 +2,10 @@
 mod dimensions;
 mod finishes;
 mod index;
+mod length_lists;
 mod rooms;
 mod sections;
 mod titles;
-mod wall_lists;
 
 use super::*;
 use openarchistudio_core::{
@@ -2137,7 +2137,9 @@ impl Project<'_> {
                                 if tag == b"RUSD" {
                                     self.finish_schedule(id, &data, scheme)
                                 } else if let Ok(criteria) = rooms::criteria(scheme, 1.) {
-                                    self.wall_schedule(id, &data, scheme, criteria)
+                                    self.length_schedule(id, &data, scheme, criteria, "wall")
+                                } else if let Ok(criteria) = rooms::criteria(scheme, 4.) {
+                                    self.length_schedule(id, &data, scheme, criteria, "window")
                                 } else {
                                     zones.schedule(self, id, &data, scheme)
                                 }
