@@ -1992,6 +1992,9 @@ impl Project<'_> {
                             }
                         }
                         let mut anchor = boxes.get(&m.elements.id(g)?)?.anchor(m, g, point);
+                        if anchor.attachment.is_none() && db.is(key, "database") {
+                            anchor.attachment = dimensions::column_point(m, g, db.get([first, last][i]), point);
+                        }
                         if let Some(openarchistudio_core::model::WitnessAttachment::Boundary { vertex, projection, .. }) =
                             &mut anchor.attachment
                         {

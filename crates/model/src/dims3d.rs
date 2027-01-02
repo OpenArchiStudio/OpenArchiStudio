@@ -227,6 +227,17 @@ pub fn resolved(m: &Model, d: &Dimension3D, boxes: &Bounds) -> Dimension3D {
             let point = chain.origins[i];
             let mut delta = extent_delta(point, a.bounds, h.bounds);
             match a.attachment {
+                Some(WitnessAttachment::Reference { face, end, point: before }) => {
+                    use crate::model::Reference;
+                    let r = Reference { point: end, ..Reference::line(a.element, face) };
+                    let Ok((a, b)) = m.reference_geometry(&r) else {
+                        chain.detached = true;
+                        continue;
+                    };
+                    let shift = (a + b) * 0.5 - before;
+                    delta[0] = shift.0;
+                    delta[1] = shift.1;
+                }
                 Some(WitnessAttachment::Drawing { line, parameter, point: before }) => {
                     let Some((view, curve)) = m.elements.get(k).and_then(|e| drawn_curve(e, line)) else { continue };
                     let q = curve.at(parameter) - before;

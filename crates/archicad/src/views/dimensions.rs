@@ -1,11 +1,45 @@
-//! Dimension standards linked to the saved view or working plan.
+//! Dimension references and standards linked to a saved view or working plan.
 //! Names may be localized, renamed or repeated. Follow the association.
 
 use super::{Data, Id, Records, Result, require};
-use openarchistudio_core::{dims::DimensionFormat, units::Units};
+use openarchistudio_core::{
+    dims::DimensionFormat,
+    geom::P2,
+    ids::Guid,
+    model::{Element, End, Face, Model, Reference, WitnessAttachment},
+    units::Units,
+};
 
 const STANDARD: Id = 0xd8bc931c56d42a4ba06292c3133b5afa;
 const OWNER: Id = 0xd590d08f4fb9ad4a8b5de5409c90bf4f;
+
+/// A circular column has two diameters. Keep the end of the actual
+/// reference axis even if the displayed polygon misses that quadrant.
+pub(super) fn column_point(m: &Model, id: Guid, w: Data<'_>, origin: [f64; 3]) -> Option<WitnessAttachment> {
+    let e @ (Element::Column(_) | Element::StructuralColumn(_)) = m.elements.get(id)? else { return None };
+    let ty = m.column_type(e)?;
+    if !ty.round
+        || ty.profile.is_some()
+        || !ty.steps.is_empty()
+        || w.0.len() != 361
+        || w.bytes(198, 16).ok()? != [1, 0, 2, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0]
+        || w.short(222).ok()? != 135
+    {
+        return None;
+    }
+    let (face, end) = match (w.int(214).ok()?, w.int(218).ok()?) {
+        (1, 1) => (Face::Across, Some(End::Start)),
+        (1, 3) => (Face::Centre, Some(End::End)),
+        (1, 5) => (Face::Across, Some(End::End)),
+        (1, 7) => (Face::Centre, Some(End::Start)),
+        (2, 9) => (Face::Centre, None),
+        _ => return None,
+    };
+    let r = Reference { point: end, ..Reference::line(id, face) };
+    let (a, b) = m.reference_geometry(&r).ok()?;
+    let point = (a + b) * 0.5;
+    (point.dist(P2(origin[0], origin[1])) < 0.001).then_some(WitnessAttachment::Reference { face, end, point })
+}
 
 pub(super) fn format(db: &Records, options: Data<'_>) -> Result<Option<DimensionFormat>> {
     let ids = db.many(options, "view-dimensions");
@@ -86,6 +120,63 @@ fn read(v: Data<'_>) -> Result<DimensionFormat> {
     let format = DimensionFormat { units, decimals: Some(places as u8), trim_zeros: v.byte(at + 9)? != 0 };
     format.check()?;
     Ok(format)
+}
+
+#[test]
+fn plan_witnesses_follow_the_centre_and_diameter_of_a_round_column() {
+    use openarchistudio_core::{dims3d, engine::Session, model::DimKind, view3d};
+    use serde_json::json;
+
+    let mut s = Session::new();
+    let section = |width| json!({"category":"column","name":"Drum","width":width,"depth":width,"round":true});
+    s.execute("type", &section(400)).unwrap();
+    let id = s.execute("column", &json!({"at":[1000,0],"height":3200,"type":"Drum"})).unwrap()["id"].as_u64().unwrap();
+    let m = &s.model;
+    let guid = m.guid(id);
+    let hosts = view3d::witness_geometry(m, &[id].into());
+    let pick = |kind, code, x, y| {
+        let mut bytes = [0; 361];
+        bytes[198..214].copy_from_slice(&[1, 0, 2, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0]);
+        bytes[214] = kind;
+        bytes[218] = code;
+        bytes[222] = 135;
+        let at = [x, y, 0.];
+        let mut anchor = hosts[&id].anchor(m, guid, at);
+        anchor.attachment = Some(column_point(m, guid, Data(&bytes), at)?);
+        Some(anchor)
+    };
+    assert!(pick(1, 7, 1200., 0.).is_none());
+    assert!(pick(1, 9, 1000., 0.).is_none());
+    assert!(pick(1, 7, 800., 0.).is_some());
+    assert!(pick(1, 1, 1000., -200.).is_some());
+    assert!(pick(1, 5, 1000., 200.).is_some());
+    let anchors = [pick(2, 9, 1000., 0.).unwrap(), pick(1, 3, 1200., 0.).unwrap()];
+    let dim = serde_json::from_value(json!({
+        "view":m.guid(m.levels()[0].0),"type":m.dimension_type_for_new(DimKind::Aligned),
+        "refs":[{"at":[1000,500,0]},{"at":[1200,500,0]}],"at":[1000,500,0],
+        "chain":{"source":Guid::new(),"witnesses":[Guid::new(),Guid::new()],
+            "origins":[[1000,0,0],[1200,0,0]],"anchors":anchors}
+    }))
+    .unwrap();
+    let key = s.model_mut().insert(Element::Dimension3D(dim));
+    let dimension = s.model.guid(key);
+    let length = |model: &Model| {
+        let Some(Element::Dimension3D(d)) = model.elements.get(dimension) else { panic!() };
+        let live = dims3d::resolved(model, d, &dims3d::current_bounds(model, std::iter::once(d)));
+        assert_eq!(live.refs[0].at, [1000., 500., 0.]);
+        dims3d::length(&live)
+    };
+    s.execute("type", &section(500)).unwrap();
+    let (mut saved, warnings) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(warnings.is_empty());
+    assert_eq!(length(&saved), 250.);
+    // The global bounds of a round section cannot identify the end of
+    // an axis after a turn. Only its projection along the span counts.
+    let Some(Element::Column(column)) = saved.elements.get_mut(guid) else { panic!() };
+    column.angle = 60.;
+    assert!((length(&saved) - 125.).abs() < 1e-6);
+    s.execute("undo", &json!({})).unwrap();
+    assert_eq!(length(&s.model), 200.);
 }
 
 #[test]

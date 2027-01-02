@@ -339,6 +339,7 @@ impl Compatibility {
                         None => "unresolved",
                     },
                     Some(a) => match a.attachment {
+                        Some(WitnessAttachment::Reference { .. }) => "reference_point",
                         Some(WitnessAttachment::Drawing { .. }) => "drawing_curve",
                         Some(WitnessAttachment::Boundary { .. }) => "sketch_vertex",
                         Some(WitnessAttachment::Object { .. }) => "object_axes",

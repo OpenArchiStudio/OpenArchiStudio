@@ -1732,6 +1732,12 @@ pub struct WitnessEdge {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WitnessAttachment {
+    /// An end of a named reference line, or its midpoint without an end.
+    Reference {
+        face: Face,
+        end: Option<End>,
+        point: P2,
+    },
     Drawing {
         line: Guid,
         parameter: f64,
@@ -1757,6 +1763,9 @@ pub enum WitnessAttachment {
 impl WitnessAttachment {
     fn valid(self) -> bool {
         match self {
+            Self::Reference { face, point: P2(x, y), .. } => {
+                matches!(face, Face::Centre | Face::Across) && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
+            }
             Self::Drawing { line, parameter, point: P2(x, y) } => {
                 !line.is_nil() && parameter.is_finite() && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD
             }
