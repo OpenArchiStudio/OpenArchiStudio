@@ -25,7 +25,7 @@ fn definition(v: Data<'_>) -> Result<(usize, String, Option<LinePattern>)> {
     let k = if model_size { 1000. } else { 1. };
     let length = v.number(43)? * k;
     let height = v.number(51)? * k;
-    require(length > 0., "invalid line period")?;
+    require(length.is_finite() && length > 0., "invalid line period")?;
     let mut dashes = Vec::new();
     let mut strokes = Vec::new();
     let count = v.short(163)?;
@@ -87,10 +87,15 @@ fn definition(v: Data<'_>) -> Result<(usize, String, Option<LinePattern>)> {
         // offsets in a repeat, not lengths of successive spaces.
         for (i, &(x, width)) in dashes.iter().enumerate() {
             let next = dashes.get(i + 1).map_or(length + dashes[0].0, |p| p.0);
-            let gap = next - x - width;
             require(x >= 0. && x < length && width >= 0., "line dash outside period")?;
-            segments.push(if width <= 1e-5 { Segment::Dot } else { Segment::Dash(width) });
-            segments.push(Segment::Space(gap));
+            // A native dot occupies a short segment of the repeat. A bar
+            // may end exactly at the next mark, including across the seam.
+            let mark = if width <= 1e-5 { Segment::Dot } else { Segment::Dash(width) };
+            let gap = next - x - mark.length();
+            segments.push(mark);
+            if gap.abs() > 4. * f64::EPSILON * length {
+                segments.push(Segment::Space(gap));
+            }
         }
         segments
     } else {
@@ -100,6 +105,28 @@ fn definition(v: Data<'_>) -> Result<(usize, String, Option<LinePattern>)> {
     let p = LinePattern { segments, model_size };
     p.check(&name)?;
     Ok((index, name, Some(p)))
+}
+
+#[test]
+fn dot_and_touching_bar_keep_the_source_period() {
+    let mut data = vec![0; 61];
+    data[55] = 1;
+    data[59] = b'L';
+    let mut v = vec![0; 169];
+    v[43..51].copy_from_slice(&0.7f64.to_le_bytes());
+    v[59] = 2;
+    v[61] = 1;
+    v[163] = 1;
+    v[165] = 40;
+    v.extend([0, 0, 0, 0, 3, 0, 4, 0]);
+    v.extend([0., 0., 0.2, 0.5].into_iter().flat_map(f64::to_le_bytes));
+    data.extend(v);
+    let pattern = definition(Data(&data)).unwrap().2.unwrap();
+    assert!(matches!(pattern.segments.as_slice(), [Segment::Dot, Segment::Space(_), Segment::Dash(_)]));
+    assert!((pattern.segments.iter().map(Segment::length).sum::<f64>() - 0.7).abs() < 1e-12);
+    let last = data.len() - 8;
+    data[last..].copy_from_slice(&0.6f64.to_le_bytes());
+    assert!(definition(Data(&data)).is_err());
 }
 
 impl Project<'_> {
