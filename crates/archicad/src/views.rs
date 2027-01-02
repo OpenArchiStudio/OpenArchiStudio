@@ -1,5 +1,6 @@
 //! AC27 and AC30 public view definitions and references from live paper drawings.
 mod dimensions;
+mod finishes;
 mod index;
 mod rooms;
 mod sections;
@@ -2126,12 +2127,18 @@ impl Project<'_> {
                         Err(e) => self.report.skip("plan view", id, &e),
                     }
                 } else if data.kind == "sheet-index" {
-                    if db.get(base).bytes(72, 4).is_ok_and(|tag| tag == b"ELED") {
+                    if let Ok(tag @ (b"ELED" | b"RUSD")) = db.get(base).bytes(72, 4) {
                         let result = db
                             .get(base)
                             .id(56)
                             .and_then(|key| schemes.get(&key).copied().ok_or_else(|| "missing schedule scheme".into()))
-                            .and_then(|scheme| zones.schedule(self, id, &data, scheme));
+                            .and_then(|scheme| {
+                                if tag == b"RUSD" {
+                                    self.finish_schedule(id, &data, scheme)
+                                } else {
+                                    zones.schedule(self, id, &data, scheme)
+                                }
+                            });
                         if let Err(e) = result {
                             self.report.skip("saved schedule", id, &e);
                         }

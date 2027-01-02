@@ -180,6 +180,9 @@ pub struct SheetIndex {
     /// Use the first row for column captions instead of a separate table title.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub omit_title: bool,
+    /// Keep a sum for each group without an extra grand total on paper.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub omit_total: bool,
     /// On paper, put each level above its rooms. The underlying detail
     /// rows retain their level, editable values and element references.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1373,7 +1376,7 @@ pub fn holding(k: Kind) -> &'static str {
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if let Some(index) = &sc.sheet_index
         && (!(sc.category() == "sheet"
-            || ((sc.category() == "room" || sc.category() == "region") && index.sheets.is_empty() && index.folder.is_none()))
+            || (matches!(sc.category().as_str(), "room" | "region" | "finish") && index.sheets.is_empty() && index.folder.is_none()))
             || index.title.chars().count() > MAX_TEXT
             || index.font.chars().count() > MAX_TEXT
             || !(0.1..=100.).contains(&index.size)
@@ -2226,7 +2229,9 @@ fn table_of(m: &Model, sc: &Schedule, made: &mut dyn FnMut(&rows::Maker) -> Vec<
         index: index.as_ref(),
     });
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
-    let totals = (fields.iter().any(|f| f.total) && !sc.sheet_index.as_ref().is_some_and(|index| index.single_quantity(sc))).then(|| {
+    let totals = (fields.iter().any(|f| f.total)
+        && !sc.sheet_index.as_ref().is_some_and(|index| index.single_quantity(sc) || index.omit_total))
+    .then(|| {
         let total = |i: usize| sum(rows.iter().filter_map(|r| r.cells.get(i)));
         fields.iter().enumerate().map(|(i, f)| if f.total { total(i) } else { Value::Null }).collect()
     });

@@ -576,6 +576,7 @@ mod tests {
             title_row: None,
             column_rules: true,
             omit_title: false,
+            omit_total: false,
             level_headings: true,
             alignment: vec![],
             widths: vec![30., 60., 20.],

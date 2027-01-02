@@ -84,6 +84,7 @@ pub(super) fn page_format(
         column_rules,
         alignment,
         omit_title,
+        omit_total: false,
         level_headings: false,
         widths,
         sheets,
