@@ -623,6 +623,8 @@ struct Context<'a> {
     model_option_used: [bool; 2],
     uses_preview: bool,
     straight_wall: bool,
+    /// The main placement determines which markers its helpers query.
+    door: bool,
     /// The part belongs in an element, not in a room of its own.
     hosted: bool,
     opening: Option<&'a Opening>,
@@ -664,6 +666,7 @@ impl<'a> Context<'a> {
         let hosted = straight_wall || entry.part.as_ref().is_some_and(|part| part.signature != "GSYM");
         let mut ctx = Self { straight_wall, hosted, frame_depth, opening, ..Self::new(catalog, loaded, issues) };
         if straight_wall {
+            ctx.door = entry.part.as_ref().is_some_and(|part| !super::host::is_window(part));
             ctx.origins = Frame::on_wall(super::host::FACE);
             let own = |name: &&str| Some(((*name).to_owned(), b.vars.get(*name)?.clone()));
             ctx.wall = WALL_THICKNESS.iter().chain(WALL_REVEAL).filter_map(own).collect();
@@ -680,6 +683,7 @@ impl<'a> Context<'a> {
             loaded,
             seen: BTreeMap::new(),
             straight_wall: false,
+            door: false,
             hosted: false,
             frame_depth: None,
             opening: None,
@@ -2706,6 +2710,34 @@ impl Context<'_> {
             {
                 let request = string(&expr::rhs(b, request)?)?;
                 let argument = expr::rhs(b, argument).and_then(|argument| string(&argument));
+                if verb == "request"
+                    && argument.as_deref() == Ok("")
+                    && let [target] = targets
+                    && let Some(markers) = match request.to_ascii_lowercase().as_str() {
+                        "window_show_dim" => Some("window"),
+                        "door_show_dim" => Some("door"),
+                        "window_door_show_dim" => Some(if self.door { "door" } else { "window" }),
+                        _ => None,
+                    }
+                {
+                    let output = expr::key(b, target)?;
+                    if scope.role == "VLSC" {
+                        self.warn("marker visibility unavailable in parameter script");
+                        Binding::Number("0".into()).set(&mut b.vars, output)?;
+                        return Binding::Number("0".into()).set(&mut b.vars, key);
+                    }
+                    let mut visible = "1".to_owned();
+                    if !self.dialog && matches!(scope.role, "2DSC" | "3DSC") {
+                        let plan = scope.role == "2DSC";
+                        self.model_option_used[usize::from(plan)] = true;
+                        b.asks_view_settings = true;
+                        if b.bind_view_settings {
+                            visible = Self::display_parameter(b, json!({"markers":markers,"plan":plan}), 1.)?;
+                        }
+                    }
+                    Binding::Number(visible).set(&mut b.vars, output)?;
+                    return Binding::Number("1".into()).set(&mut b.vars, key);
+                }
                 // A helper can ask for its outermost caller. Never expose a library path or let a
                 // malformed filename introduce the control characters reserved for text fields.
                 if verb == "request"
@@ -3643,6 +3675,44 @@ mod tests {
         catalog.entries[0].part.as_mut().unwrap().revision = "other".into();
         let ctx = Context::new(&catalog, &loaded, &mut issues);
         assert!(matches!(ctx.view_option("3DSC", "Display", "visible"), Some((Binding::Number(v), ViewSource::Library)) if v == "0"));
+    }
+
+    #[test]
+    fn marker_requests_follow_the_main_opening_and_do_not_create_instance_inputs() {
+        let catalog = Catalog::default();
+        let loaded = Loaded::default();
+        let mut scripts = source::Scripts::default();
+        let body = "ok = REQUEST('Window_Door_Show_Dim', '', local_flag)\n\
+                    win = REQUEST('window_show_dim', '', window_flag)\n\
+                    door = REQUEST('door_show_dim', '', door_flag)";
+        for role in ["2DSC", "3DSC", "VLSC"] {
+            scripts.by_role.insert(role.into(), body.into());
+        }
+        for signature in ["DSYM", "WSYM", "GSYM"] {
+            let part = Part { signature: signature.into(), ..Part::default() };
+            let entry = Entry { path: "Fixture.gsm".into(), part: Some(part), ..Entry::default() };
+            for role in ["2DSC", "3DSC", "VLSC"] {
+                let mut issues = Vec::new();
+                let mut b = Builder::new();
+                b.bind_view_settings = true;
+                let mut ctx = Context::for_part(&catalog, &loaded, &mut issues, &entry, &scripts, &b);
+                ctx.run(&mut b, &entry, &scripts, role, Frame::default()).unwrap();
+                let value = |name| expr::rhs(&b, name).unwrap();
+                if role == "VLSC" {
+                    assert_eq!((number(&value("ok")), number(&value("local_flag"))), (Ok(0.), Ok(0.)));
+                    assert!(!b.asks_view_settings);
+                    continue;
+                }
+                assert!(b.asks_view_settings);
+                assert_eq!(number(&value("ok")), Ok(1.));
+                let bindings = b.data["view_bindings"].as_object().unwrap();
+                assert_eq!(bindings.len(), 2);
+                assert_eq!(value("local_flag"), value(if signature == "DSYM" { "door_flag" } else { "window_flag" }));
+                for (name, markers) in [("door_flag", "door"), ("window_flag", "window")] {
+                    assert_eq!(bindings[&value(name)], json!({"markers":markers,"plan":role == "2DSC"}));
+                }
+            }
+        }
     }
 
     #[test]

@@ -55,8 +55,22 @@ impl Book {
     /// Current library values for a translated definition, including a candidate
     /// that has not yet been accepted into the project's object dictionary.
     pub fn view_seeds(&self, object: &ObjectDefinition) -> BTreeMap<String, Val> {
+        use crate::object::{OpeningMarkers, ViewBinding};
         let mut seeds = BTreeMap::new();
         for (name, binding) in &object.view_bindings {
+            let binding = match binding {
+                ViewBinding::Library(field) => field,
+                ViewBinding::Markers { plan, markers } => {
+                    let selected = if *plan { self.plan } else { self.model };
+                    let Some(set) = selected.and_then(|id| self.sets.get(&id)) else { continue };
+                    let aperture = match markers {
+                        OpeningMarkers::Door => set.construction.doors,
+                        OpeningMarkers::Window => set.construction.windows,
+                    };
+                    seeds.insert(name.clone(), Val::Number(f64::from(aperture.markers)));
+                    continue;
+                }
+            };
             let selected = if binding.plan { self.plan } else { self.model };
             let Some(set) = selected.and_then(|id| self.sets.get(&id)) else { continue };
             let mut matching = set.libraries.iter().filter(|l| l.guid.eq_ignore_ascii_case(&binding.library));
@@ -379,6 +393,55 @@ fn input_weight(key: &String, made: &Arc<Inputs>) -> usize {
                 128 + k.capacity() + text
             })
             .sum::<usize>()
+}
+
+#[test]
+fn marker_visibility_is_scoped_to_the_view_and_the_opening_category() {
+    use crate::ids::Guid;
+    use crate::model_options::Combination;
+    use serde_json::json;
+    let mut definition = json!({
+        "types":{"Base":{}},
+        "parameters":[
+            {"name":"DoorFlag","kind":"number","formula":"1"},
+            {"name":"WindowFlag","kind":"number","formula":"1"}
+        ],
+        "view_bindings":{
+            "DoorFlag":{"markers":"door","plan":true},
+            "WindowFlag":{"markers":"window","plan":false}
+        },
+        "symbols":[{"line":[[0,0],[100,0]],"visible":"DoorFlag"}],
+        "forms":[{"profile":[[0,0],[100,0],[100,100],[0,100]],"from":0,"to":100,"visible":"WindowFlag"}]
+    });
+    let object: ObjectDefinition = serde_json::from_value(definition.clone()).unwrap();
+    object.check(&|_| true).unwrap();
+    let mut m = Model::new("Marker settings");
+    let (a, b) = (Guid::from_u128(1), Guid::from_u128(2));
+    let mut plan = Combination { name: "Plan".into(), ..Default::default() };
+    plan.construction.doors.markers = false;
+    let mut model = Combination { name: "Model".into(), ..Default::default() };
+    model.construction.windows.markers = false;
+    m.model_options.sets.insert(a, plan);
+    m.model_options.sets.insert(b, model);
+    m.model_options.plan = Some(a);
+    m.model_options.model = Some(b);
+    m.objects.insert("Box".into(), object);
+    let c: Component = serde_json::from_value(json!({"object":"Box","variant":"Base","level":m.guid(100000),"at":[0,0]})).unwrap();
+    let view = |m: &Model| (m.component_marks(&c).len(), m.component_local_pieces(&c).len());
+    assert_eq!(view(&m), (0, 0));
+    assert_eq!(view(&m.with_model_options(Some(a))), (0, 1));
+    assert_eq!(view(&m.with_model_options(Some(b))), (1, 0));
+    assert_eq!(view(&m), (0, 0));
+    let mut saved = Model::from_json(&m.to_json().unwrap()).unwrap();
+    assert_eq!(view(&saved), (0, 0));
+    saved.model_options.sets.get_mut(&a).unwrap().construction.doors.markers = true;
+    assert_eq!(view(&saved), (1, 0));
+    saved.model_options.model = None;
+    assert_eq!(view(&saved), (1, 1));
+    definition["parameters"][0]["formula"] = json!("2");
+    assert!(serde_json::from_value::<ObjectDefinition>(definition.clone()).unwrap().check(&|_| true).is_err());
+    definition["view_bindings"]["DoorFlag"]["markers"] = json!("unknown");
+    assert!(serde_json::from_value::<ObjectDefinition>(definition).is_err());
 }
 
 #[test]

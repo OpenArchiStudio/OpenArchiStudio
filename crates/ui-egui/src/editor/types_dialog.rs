@@ -819,7 +819,7 @@ fn view_bound_parameter_rename_and_removal_follow_the_object_draft() {
     session.execute("object", &load).unwrap();
     let (project, _) = Model::read(&session.model.to_json().unwrap()).unwrap();
     let object = &project.objects["Screen"];
-    assert_eq!(object.view_bindings["Grip"].field, "grip");
+    assert_eq!(object.view_bindings["Grip"].library().unwrap().field, "grip");
     assert!(!object.view_bindings.contains_key("Handle"));
     assert_eq!(object.snap_points(&object.values("Base", &BTreeMap::new()).unwrap()).unwrap().len(), 1);
     editor.plan_points[0].visible = None;

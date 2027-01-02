@@ -227,7 +227,7 @@ impl Uses {
     pub fn of(model: &crate::model::Model) -> Self {
         let mut uses = Self::default();
         for object in model.objects.values() {
-            for binding in object.view_bindings.values() {
+            for binding in object.view_bindings.values().filter_map(crate::object::ViewBinding::library) {
                 let usage = Usage { category: object.category, plan: binding.plan };
                 // A combination without a revision identifies only the main part.
                 for revision in ["", &binding.revision] {
@@ -258,20 +258,20 @@ impl Uses {
 
 #[test]
 fn library_globals_readers_keep_category_projection_and_type() {
-    use crate::object::{Category, ObjectDefinition, ViewBinding};
+    use crate::object::{Category, LibraryBinding, ObjectDefinition, ViewBinding};
     let mut m = crate::model::Model::new("Studio");
     for (name, category, plan) in [("A", Category::Door, true), ("B", Category::Door, true), ("C", Category::Window, false)] {
         let mut part = ObjectDefinition { category, ..ObjectDefinition::default() };
         part.view_bindings.insert(
             "Symbol".into(),
-            ViewBinding {
+            ViewBinding::Library(LibraryBinding {
                 library: "Shelf".into(),
                 revision: "r2".into(),
                 field: "Mode".into(),
                 kind: "integer".into(),
                 plan,
                 availability: false,
-            },
+            }),
         );
         m.objects.insert(name.into(), part);
     }

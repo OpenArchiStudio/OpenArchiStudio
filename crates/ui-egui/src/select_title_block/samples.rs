@@ -172,7 +172,7 @@ impl Work {
             }
             let (kind, name) = placement(view.elements.get(id)?)?;
             let mut score = [0usize; 2];
-            for binding in view.objects.get(name)?.view_bindings.values() {
+            for binding in view.objects.get(name)?.view_bindings.values().filter_map(openarchistudio_core::object::ViewBinding::library) {
                 if !binding.library.eq_ignore_ascii_case(&job.library) {
                     continue;
                 }
@@ -225,7 +225,7 @@ fn readers(m: &Model, cancel: &Cancel) -> Option<BTreeMap<String, Vec<Id>>> {
             continue;
         }
         let Some(definition) = m.objects.get(name) else { continue };
-        for binding in definition.view_bindings.values() {
+        for binding in definition.view_bindings.values().filter_map(openarchistudio_core::object::ViewBinding::library) {
             let ids = readers.entry(binding.library.to_ascii_lowercase()).or_default();
             if ids.last() != Some(id) {
                 ids.push(*id);

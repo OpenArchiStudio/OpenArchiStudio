@@ -2216,11 +2216,46 @@ pub struct PlanSnap {
     pub source_id: Option<u32>,
 }
 
-/// A display value supplied by a view. Its computed parameter keeps the
-/// numeric fallback for projects without a matching library setting.
+/// A display value supplied by a view. The object keeps a numeric
+/// fallback for use outside a project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ViewBinding {
+    Library(LibraryBinding),
+    Markers { plan: bool, markers: OpeningMarkers },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpeningMarkers {
+    Door,
+    Window,
+}
+
+impl ViewBinding {
+    pub fn library(&self) -> Option<&LibraryBinding> {
+        match self {
+            Self::Library(field) => Some(field),
+            Self::Markers { .. } => None,
+        }
+    }
+
+    fn valid(&self, fallback: &str) -> bool {
+        let Self::Library(field) = self else { return matches!(fallback, "0" | "1") };
+        !field.library.is_empty()
+            && field.library.encode_utf16().count() <= 512
+            && field.revision.encode_utf16().count() <= 512
+            && !field.field.is_empty()
+            && field.field.len() <= 96
+            && matches!(field.kind.as_str(), "integer" | "number" | "yesno" | "angle" | "length")
+            && (!field.availability || fallback == "0")
+            && fallback.parse::<f64>().is_ok_and(f64::is_finite)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ViewBinding {
+pub struct LibraryBinding {
     pub plan: bool,
     pub library: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -3375,21 +3410,13 @@ impl ObjectDefinition {
             return Err("view binding limit".into());
         }
         for (name, binding) in &self.view_bindings {
-            if binding.library.is_empty()
-                || binding.library.encode_utf16().count() > 512
-                || binding.revision.encode_utf16().count() > 512
-                || binding.field.is_empty()
-                || binding.field.len() > 96
-                || !matches!(binding.kind.as_str(), "integer" | "number" | "yesno" | "angle" | "length")
-                || !self.parameters.iter().any(|p| {
-                    p.name == *name
-                        && p.kind == Kind::Number
-                        && !p.instance
-                        && p.input.is_none()
-                        && (!binding.availability || p.formula.as_deref() == Some("0"))
-                        && p.formula.as_deref().is_some_and(|s| s.parse::<f64>().is_ok_and(f64::is_finite))
-                })
-            {
+            if !self.parameters.iter().any(|p| {
+                p.name == *name
+                    && p.kind == Kind::Number
+                    && !p.instance
+                    && p.input.is_none()
+                    && p.formula.as_deref().is_some_and(|s| binding.valid(s))
+            }) {
                 return Err(format!("invalid view binding for {name}"));
             }
         }

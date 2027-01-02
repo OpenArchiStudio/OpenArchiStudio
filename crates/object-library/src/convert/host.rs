@@ -140,13 +140,17 @@ fn opening_master_paired_axes_keep_both_minima_and_respect_access() {
     assert!(paired(&def, def.clone(), limits()).is_none());
 }
 
+pub(super) fn is_window(part: &Part) -> bool {
+    match part.opening.as_ref().and_then(|o| o.kind.as_ref()) {
+        Some(kind) => matches!(kind, OpeningKind::Window),
+        None => part.signature == "WSYM",
+    }
+}
+
 /// Turn what the scripts drew into a door or a window: its hole, its sizes and where it sits in the wall. `depth` is how
 /// thick its frame is, in millimetres. An input `held` when the scripts ran can't be another one now.
 pub(super) fn stand(def: &mut Value, part: &Part, depth: &str, held: &BTreeSet<String>, sources: [Option<String>; 2]) -> Result<()> {
-    let window = match part.opening.as_ref().and_then(|o| o.kind.as_ref()) {
-        Some(kind) => matches!(kind, OpeningKind::Window),
-        None => part.signature == "WSYM",
-    };
+    let window = is_window(part);
     def["category"] = json!(if window { "window" } else { "door" });
     let list = def["parameters"].as_array_mut().ok_or("missing parameters")?;
     // The wall says how thick it is, not whoever places a door in it.
