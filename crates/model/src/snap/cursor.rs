@@ -68,7 +68,7 @@ type BoxAndOrigin = (Option<[[f64; 3]; 2]>, Option<P2>);
 
 #[derive(Default)]
 pub(super) struct Nearby {
-    focus: Option<[P2; 2]>,
+    pub(super) focus: Option<[P2; 2]>,
     pub(super) boxes: HashMap<Id, BoxAndOrigin>,
     pub(super) holes: HashMap<Id, Option<walls::Hole>>,
     walls: HashMap<Id, Vec<P2>>,
@@ -171,9 +171,20 @@ impl Symbol {
         (lo.0 <= hi.0).then_some([lo, hi])
     }
 
-    pub(super) fn lend(&self, s: &mut Scene, id: Id, near: impl Fn(&[P2]) -> bool) {
+    pub(super) fn lend(&self, s: &mut Scene, id: Id, near: impl Fn(&[P2]) -> bool, focus: Option<[P2; 2]>) {
+        // A detailed symbol can cover the cursor with only one edge.
+        // Keep the entire segment if its box touches the pick area. Clipping
+        // would move the midpoint and introduce endpoints that do not exist.
+        let reaches = |a: P2, b: P2| {
+            focus.is_none_or(|[lo, hi]| {
+                !(a.0 < lo.0 && b.0 < lo.0 || a.0 > hi.0 && b.0 > hi.0 || a.1 < lo.1 && b.1 < lo.1 || a.1 > hi.1 && b.1 > hi.1)
+            })
+        };
         if let Some(nodes) = self.nodes {
             for (i, p) in nodes.into_iter().enumerate() {
+                if !reaches(p, p) {
+                    continue;
+                }
                 let kind = if i == 4 {
                     Kind::Centre
                 } else if i % 2 == 0 {
@@ -185,10 +196,10 @@ impl Symbol {
             }
         }
         for ring in &self.rings {
-            s.ring(ring, Some(id));
+            s.ring(ring, Some(id), reaches);
         }
         for &p in &self.snaps {
-            if near(&[p]) {
+            if reaches(p, p) && near(&[p]) {
                 s.points.push((p, Kind::Endpoint, Some(id)));
             }
         }
@@ -196,11 +207,17 @@ impl Symbol {
             match stroke {
                 Stroke::Line(pts) => {
                     for w in pts.windows(2) {
-                        s.segment(w[0], w[1], Some(id));
+                        if reaches(w[0], w[1]) {
+                            s.segment(w[0], w[1], Some(id));
+                        }
                     }
                 }
-                Stroke::Point(p, kind) => s.points.push((*p, *kind, Some(id))),
-                Stroke::Ring(ring) => s.ring(ring, Some(id)),
+                Stroke::Point(p, kind) => {
+                    if reaches(*p, *p) {
+                        s.points.push((*p, *kind, Some(id)));
+                    }
+                }
+                Stroke::Ring(ring) => s.ring(ring, Some(id), reaches),
             }
         }
     }
@@ -265,6 +282,27 @@ fn cursor_projection_bounds_cover_all_marks_and_both_snap_radii() {
         bounds: None,
     };
     assert_eq!(s.extent(), Some([P2(-80., -13.), P2(75., 21.)]));
+    let mut scene = Scene { points: Vec::new(), lines: Vec::new(), walls: Vec::new(), curves: Vec::new(), chords: Vec::new(), cloud: None };
+    let left = P2(-100., 2.);
+    let right = P2(100., 2.);
+    let outline = vec![right, P2(100., 70.), P2(-100., 70.), left];
+    let detailed = Symbol {
+        rings: vec![outline.clone()],
+        strokes: vec![
+            Stroke::Line(vec![P2(-90., 40.), P2(-90., 0.), P2(30., 0.)]),
+            Stroke::Point(P2(10., 10.), Kind::Anchor),
+            Stroke::Ring(outline),
+        ],
+        ..s
+    };
+    detailed.lend(&mut scene, 7, |_| true, Some([P2(-2., -2.), P2(2., 2.)]));
+    // Both closing edges are nearest targets. The crossing stroke keeps
+    // its original midpoint even though neither end is in reach.
+    let closing = (left, right, Some(7));
+    assert_eq!(scene.lines, [closing, (P2(-90., 0.), P2(30., 0.), Some(7)), closing]);
+    assert_eq!(scene.curves.len(), 2);
+    assert_eq!(scene.points.len(), 9);
+    assert_eq!(scene.points[5], (P2(-30., 0.), Kind::Midpoint, Some(7)));
     for reach in [Reach { point: 20., line: 5. }, Reach { point: 2., line: 20. }] {
         let [lo, hi] = focus(P2(8., 9.), reach, &[], false).unwrap();
         assert!(lo.0 <= -12. && lo.1 <= -11. && hi.0 >= 28. && hi.1 >= 29.);

@@ -304,13 +304,12 @@ impl<'a> Scene<'a> {
 
     /// A closed ring as the plan draws it: its corners, edge midpoints and edges, and each edge as a curve too, so
     /// `Nearest` finds it in a plan as it finds a sketch's or a detail line's own line.
-    fn ring(&mut self, points: &[P2], of: Option<Id>) {
-        self.polyline(points, true, of);
-        for w in points.windows(2) {
-            self.curves.push((Curve::line(w[0], w[1]), of));
-        }
-        if let (Some(a), Some(b)) = (points.last(), points.first()) {
-            self.curves.push((Curve::line(*a, *b), of));
+    fn ring(&mut self, points: &[P2], of: Option<Id>, keep: impl Fn(P2, P2) -> bool) {
+        for (&a, &b) in points.iter().zip(points.iter().cycle().skip(1)) {
+            if keep(a, b) {
+                self.segment(a, b, of);
+                self.curves.push((Curve::line(a, b), of));
+            }
         }
     }
 
@@ -502,10 +501,11 @@ impl<'a> Scene<'a> {
                 .collect();
             near_components.sort_by(|a, b| a.0.total_cmp(&b.0));
             near_components.truncate(MAX_COMPONENTS);
+            let focus = cached.focus;
             for (_, id) in near_components {
                 let Some(Element::Component(c)) = m.elements.get(id) else { continue };
                 if let Some(symbol) = cached.symbol(m, id, c, &mut components) {
-                    symbol.lend(&mut s, id, near);
+                    symbol.lend(&mut s, id, near, focus);
                 }
             }
         }
@@ -726,7 +726,7 @@ impl<'a> Scene<'a> {
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
-                Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
+                Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of, |_, _| true),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
                 Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
                     pdf_scene(&mut s, m, im, p, window, id)
