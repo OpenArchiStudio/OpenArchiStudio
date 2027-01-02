@@ -1023,7 +1023,7 @@ fn moved_stack(shared: &Shared, test: &str, a: &[Frame], b: &[Frame], turns: boo
         return Ok(None);
     }
     let moved: Option<Stack> =
-        a.iter().zip(b).map(|(x, y)| x.or_moved(test, y).or_else(|| if turns { x.or_turned(test, y) } else { None })).collect();
+        a.iter().zip(b).map(|(x, y)| x.or_moved(test, y).or_else(|| if turns { x.or_turned(shared, test, y) } else { None })).collect();
     let Some(mut stack) = moved else { return Ok(None) };
     stack.iter_mut().try_for_each(|frame| frame.share(shared))?;
     Ok(Some(stack))
@@ -3393,14 +3393,36 @@ fn coordinate_overflow_keeps_the_pivot_and_angle_of_each_model_turn_together() {
         frame.model_transform("rotz", &[format!("Yaw_{i}")]).unwrap();
         stack[1] = frame;
     }
-    for op in ["roty", "mulz", "none"] {
+    for op in ["roty", "mulz"] {
         let mut changed = paths.clone();
         let frame = &mut changed[0].1[1];
         frame.transforms.pop();
-        if op != "none" {
-            frame.model_transform(op, &["Other".into()]).unwrap();
-        }
+        frame.model_transform(op, &["Other".into()]).unwrap();
         assert_eq!(collapse(&shared, changed).err().as_deref(), Some("conditional coordinate limit"));
+    }
+    for missing in [0, 1] {
+        let mut optional = paths.clone();
+        optional[missing].1[1].transforms.pop();
+        let (_, merged) = collapse(&shared, optional).unwrap();
+        assert_eq!(merged.len(), 8);
+        let stack = &merged[0].1;
+        assert_eq!(stack.len(), 2);
+        assert_eq!(stack[0].transforms, stack[1].transforms[..1]);
+        let extra = &stack[1].transforms[1]["turn"];
+        for side in [0, 1] {
+            let active = side != missing;
+            let read = |s: &Value| {
+                openarchistudio_oas::formula::eval(s.as_str().unwrap(), &mut |name| match name {
+                    "Side" => Ok((side + 1) as f64),
+                    _ if active && name == format!("Offset_{side}") => Ok(40.),
+                    _ if active && name == format!("Yaw_{side}") => Ok(-30.),
+                    _ => Err(name.to_owned()),
+                })
+                .unwrap()
+            };
+            assert_eq!(read(&extra["origin"][1]), if active { 40. } else { 0. });
+            assert_eq!(read(&extra["degrees"]), if active { -30. } else { 0. });
+        }
     }
     let (_, mut kept) = collapse(&shared, paths).unwrap();
     assert_eq!(kept.len(), 8);

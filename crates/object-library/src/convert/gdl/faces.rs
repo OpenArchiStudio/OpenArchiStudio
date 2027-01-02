@@ -1,4 +1,5 @@
 //! Bodies given face by face: VERT, EDGE, PGON and BODY, and the lone faces of PLANE_ and POLY_.
+use super::frame::{coordinate, guard_step};
 use super::*;
 use reckon::{Body, P3, known};
 
@@ -65,15 +66,6 @@ fn place(raw: i32, len: usize) -> Result<usize> {
     usize::try_from(raw).ok().and_then(|n| n.checked_sub(1)).filter(|n| *n < len).ok_or_else(|| "missing point or edge of a face".into())
 }
 
-fn coordinate(shared: &Shared, test: &str, a: &str, c: &str) -> Result<String> {
-    if a == c {
-        return Ok(a.to_owned());
-    }
-    let a = shared.keep(a.to_owned())?;
-    let c = shared.keep(c.to_owned())?;
-    shared.keep(format!("if({test},{a},{c})"))
-}
-
 /// Keep the common placement of the body. An extra step in just one
 /// branch has no effect in the other, including at a pivot that would
 /// be undefined there. The native form still checks every active step.
@@ -85,23 +77,7 @@ fn placement(b: &mut Builder, test: &str, mut yes: Vec<Value>, no: Vec<Value>) -
     let left = yes.split_off(shared);
     for (on, mut step) in left.into_iter().map(|s| (true, s)).chain(no.into_iter().skip(shared).map(|s| (false, s))) {
         b.step()?;
-        let (kind, amount, idle) = if step.get("turn").is_some() {
-            ("turn", "degrees", "0")
-        } else if step.get("scale").is_some() {
-            ("scale", "by", "1")
-        } else {
-            return Err("conditional face transform".into());
-        };
-        let gate = |value: &mut Value, idle: &str| -> Result<()> {
-            let active = value.as_str().ok_or("conditional face transform")?;
-            let (a, c) = if on { (active, idle) } else { (idle, active) };
-            *value = json!(coordinate(&b.shared, test, a, c)?);
-            Ok(())
-        };
-        gate(&mut step[kind][amount], idle)?;
-        for at in step[kind]["origin"].as_array_mut().ok_or("conditional face transform")? {
-            gate(at, "0")?;
-        }
+        guard_step(&b.shared, test, on, &mut step)?;
         yes.push(step);
     }
     Ok(yes)

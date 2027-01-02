@@ -2,6 +2,38 @@
 //! columns. A translation can depend on inputs even when the basis is fixed.
 use super::*;
 
+pub(super) fn coordinate(shared: &Shared, test: &str, a: &str, b: &str) -> Result<String> {
+    if a == b {
+        return Ok(a.to_owned());
+    }
+    let a = shared.keep(a.to_owned())?;
+    let b = shared.keep(b.to_owned())?;
+    shared.keep(format!("if({test},{a},{b})"))
+}
+
+/// A conditional transform must be idle on its other branch, including
+/// the origin, which can refer to an input defined only on this branch.
+pub(super) fn guard_step(shared: &Shared, test: &str, on: bool, step: &mut Value) -> Result<()> {
+    let (kind, amount, idle) = if step.get("turn").is_some() {
+        ("turn", "degrees", "0")
+    } else if step.get("scale").is_some() {
+        ("scale", "by", "1")
+    } else {
+        return Err("conditional face transform".into());
+    };
+    let gate = |value: &mut Value, idle: &str| -> Result<()> {
+        let active = value.as_str().ok_or("conditional face transform")?;
+        let (a, b) = if on { (active, idle) } else { (idle, active) };
+        *value = Value::String(coordinate(shared, test, a, b)?);
+        Ok(())
+    };
+    gate(&mut step[kind][amount], idle)?;
+    for at in step[kind]["origin"].as_array_mut().ok_or("conditional face transform")? {
+        gate(at, "0")?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, PartialEq)]
 pub(super) struct Frame {
     pub(super) at: [String; 3],
@@ -310,13 +342,16 @@ impl Frame {
     /// Two model branches can turn around parallel lines through different
     /// points. Keep the order and axis of each deferred turn and select
     /// the pivot, angle and final offset with the same branch condition.
-    fn model_turns(&self, test: &str, other: &Self) -> Option<Self> {
-        if self.transforms.len() != other.transforms.len() {
+    fn model_turns(&self, shared: &Shared, test: &str, other: &Self) -> Option<Self> {
+        let on = self.transforms.len() >= other.transforms.len();
+        let (long, short) = if on { (self, other) } else { (other, self) };
+        let tail = &long.transforms[short.transforms.len()..];
+        if tail.iter().any(|step| step.get("turn").is_none()) {
             return None;
         }
         let select = |a: &mut Value, b: &Value| -> Option<()> {
             if a != b {
-                let choice = limited(format!("if({test},{},{})", a.as_str()?, b.as_str()?)).ok()?;
+                let choice = coordinate(shared, test, a.as_str()?, b.as_str()?).ok()?;
                 *a = Value::String(choice);
             }
             Some(())
@@ -335,22 +370,28 @@ impl Frame {
                 select(a.get_mut("origin")?.get_mut(i)?, b.get("origin")?.get(i)?)?;
             }
         }
+        // An ADD and a ROT can occupy the same stack slot on two
+        // branches. Do not insert or remove a slot that DEL can address.
+        if !on {
+            frame.transforms.extend_from_slice(tail);
+        }
+        for step in &mut frame.transforms[short.transforms.len()..] {
+            guard_step(shared, test, on, step).ok()?;
+        }
         for (a, b) in frame.at.iter_mut().zip(&other.at) {
-            if a != b {
-                *a = limited(format!("if({test},{a},{b})")).ok()?;
-            }
+            *a = coordinate(shared, test, a, b).ok()?;
         }
         Some(frame)
     }
 
     /// For plan turns, select the actual axes and the corresponding arc
     /// and text directions. Different scales and reflections stay separate.
-    pub(super) fn or_turned(&self, test: &str, other: &Self) -> Option<Self> {
+    pub(super) fn or_turned(&self, shared: &Shared, test: &str, other: &Self) -> Option<Self> {
         if self.axes != other.axes {
             return None;
         }
         if self.plan.is_none() && other.plan.is_none() {
-            return self.model_turns(test, other);
+            return self.model_turns(shared, test, other);
         }
         if self.transforms != other.transforms {
             return None;
