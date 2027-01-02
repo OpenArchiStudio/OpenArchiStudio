@@ -2468,7 +2468,7 @@ pub static ALL: &[Command] = &[
          cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, thickness?, tangent_arcs? (floors, build arc faces on tangents) | width?, height?, sill?, operation? | width?, depth?, round?, sides? (round columns, 8 to 256), \
          material?, steps?: [{from,width,depth}], profile?, shape?, outline?, web?, flange?, radius?, clear_section? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
-         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | outside?, inside?, omit_jambs?, head?, sill_return?, inner_reveal?, lintel?, outer_sill?, inner_sill?, fixed_hole?} creates the type, or \
+         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | outside?, inside?, omit_jambs?, head?, sill_return?, inner_reveal?, lintel?, outer_sill?, inner_sill?, subframe?, fixed_hole?} creates the type, or \
          changes it everywhere it's used. \
          A straight wall's `wall_section` ({name, skins: [{outline: [[x,z], ...], material?, exterior_edges?}]}, null to remove) sweeps a section in mm \
          from the inside face towards the outside face, scaled to the type thickness and wall height. \
@@ -2534,7 +2534,9 @@ pub static ALL: &[Command] = &[
          interior face, shape?: \"splayed\", little by little from the frame, or \"straight\", at once behind it}, or null for none), \
          `omit_jambs` (true: nothing turns into the sides), `sill_return` (true: the layers turn under the opening too), `outer_sill` and `inner_sill` ({material, \
          thickness, overhang?: mm past the wall's face, sides?: mm into the wall past each jamb, slope?: mm it drops in each 100}, or \
-         null for none; their top is the opening's bottom) and `fixed_hole` (true: the size of the door or the window is the \
+         null for none; their top is the opening's bottom, and each takes the place of the object's own sill board on its side), \
+         `subframe` ({material}: what the frame is fixed in, from the frame to the masonry, which the turned layers end against; or \
+         null for none) and `fixed_hole` (true: the size of the door or the window is the \
          masonry's hole, and it is drawn and scheduled the smaller by what turns into it; false, as it starts: it keeps its size and \
          the hole is the larger)",
         edit_type,

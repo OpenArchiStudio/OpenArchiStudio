@@ -243,6 +243,10 @@ msgid "The masonry hole: the opening shrinks"
 msgstr "Foro murario fisso, serramento ridotto"
 
 #: crates/ui-egui/src/surround_ui.rs
+msgid "The opening surround “{}” makes the sill here, so the window's own sill board isn't used."
+msgstr "Qui il davanzale è quello del contorno “{}”: la tavola della finestra non viene usata."
+
+#: crates/ui-egui/src/surround_ui.rs
 msgid "The opening: the hole grows"
 msgstr "Serramento fisso, foro murario ampliato"
 
@@ -18175,6 +18179,10 @@ msgstr ""
 msgid "Not used: a stair with a Monolithic Slab Thickness is one slab, with no treads, risers or stringers of their own"
 msgstr "Non usato: una scala con uno spessore di soletta monolitica è un'unica soletta, senza pedate, alzate o cosciali propri"
 
+#: crates/ui-egui/src/properties.rs
+msgid "Not used: “{}” makes the sill"
+msgstr "Non usata: il davanzale è di “{}”"
+
 #: crates/ui-egui/src/cowork.rs
 #: crates/ui-rune/src/ui/cowork.rs
 msgid "Not visible on this network: another session on this machine has the port"
@@ -25784,11 +25792,11 @@ msgstr "Davanzale"
 
 #: crates/parametric/src/object.rs
 msgid "Sill Board"
-msgstr ""
+msgstr "Tavola del davanzale"
 
 #: crates/parametric/src/object.rs
 msgid "Sill Extension"
-msgstr ""
+msgstr "Prolungamento del davanzale"
 
 #: crates/parametric/src/object.rs
 #: crates/ui-egui/src/objects/import.rs
@@ -25797,7 +25805,7 @@ msgstr "Altezza davanzale"
 
 #: crates/parametric/src/object.rs
 msgid "Sill Material"
-msgstr ""
+msgstr "Materiale del davanzale"
 
 #: crates/ui-egui/src/properties.rs
 msgid "Sill Offset (mm)"
@@ -25810,7 +25818,7 @@ msgstr ""
 
 #: crates/parametric/src/object.rs
 msgid "Sill Projection"
-msgstr ""
+msgstr "Sporgenza del davanzale"
 
 #: crates/ui-egui/src/properties.rs
 msgid "Sill Reference"
@@ -25818,15 +25826,15 @@ msgstr ""
 
 #: crates/parametric/src/object.rs
 msgid "Sill Thickness"
-msgstr ""
+msgstr "Spessore del davanzale"
 
 #: crates/ui-egui/src/objects.rs
 msgid "Sill board settings"
-msgstr ""
+msgstr "Impostazioni della tavola del davanzale"
 
 #: crates/ui-egui/src/objects.rs
 msgid "Sill level"
-msgstr ""
+msgstr "Quota del davanzale"
 
 #: crates/ui-egui/src/orbit/placement.rs
 msgid "Sill locked: {}"
@@ -25835,7 +25843,7 @@ msgstr "Davanzale bloccato: {}"
 #: crates/ui-egui/src/objects/quick.rs
 #: crates/ui-egui/src/objects.rs
 msgid "Sill of selected window"
-msgstr ""
+msgstr "Davanzale della finestra selezionata"
 
 #: crates/ui-egui/src/orbit/placement.rs
 msgid "Sill: {}"
@@ -27122,6 +27130,10 @@ msgstr "Stili"
 #: crates/ui-rune/src/messages.rs
 msgid "Subcategory"
 msgstr "Sottocategoria"
+
+#: crates/ui-egui/src/surround_ui.rs
+msgid "Subframe Behind the Frame"
+msgstr "Controtelaio dietro il telaio"
 
 #: crates/ui-egui/src/background_grid.rs
 #: crates/ui-egui/src/footer.rs

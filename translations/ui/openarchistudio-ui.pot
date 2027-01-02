@@ -18636,6 +18636,10 @@ msgstr ""
 msgid "Not used: a stair with a Monolithic Slab Thickness is one slab, with no treads, risers or stringers of their own"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs
+msgid "Not used: “{}” makes the sill"
+msgstr ""
+
 #: crates/ui-egui/src/cowork.rs
 #: crates/ui-rune/src/ui/cowork.rs
 msgid "Not visible on this network: another session on this machine has the port"
@@ -26457,6 +26461,7 @@ msgid "Sill"
 msgstr ""
 
 #: crates/parametric/src/object.rs
+#: crates/ui-egui/src/surround_ui.rs
 msgid "Sill Board"
 msgstr ""
 
@@ -27893,6 +27898,10 @@ msgstr ""
 #: crates/ui-egui/src/editor.rs
 #: crates/ui-rune/src/messages.rs
 msgid "Subcategory"
+msgstr ""
+
+#: crates/ui-egui/src/surround_ui.rs
+msgid "Subframe Behind the Frame"
 msgstr ""
 
 #: crates/ui-egui/src/background_grid.rs
@@ -29440,6 +29449,10 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/find_replace.rs
 msgid "The object's text does not contain “{}”."
+msgstr ""
+
+#: crates/ui-egui/src/surround_ui.rs
+msgid "The opening surround “{}” makes the sill here, so the window's own sill board isn't used."
 msgstr ""
 
 #: crates/ui-egui/src/surround_ui.rs

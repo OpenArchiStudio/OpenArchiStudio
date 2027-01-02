@@ -744,18 +744,34 @@ fn a_window_s_own_sill_board_reaches_the_frame_in_a_recess_of_the_wall() {
 }
 
 #[test]
-fn a_window_s_own_sill_board_stands_in_for_the_surround_s() {
-    let (mut s, _, o) = with_board(-50.0, "S");
-    let sill = json!({"material": "Test block", "thickness": 40, "overhang": 50, "sides": 60});
-    change(&mut s, json!({"outer_sill": sill, "inner_sill": sill}));
+fn the_surround_s_sill_takes_the_place_of_a_window_s_own_board() {
+    let (mut s, w, o) = with_board(-50.0, "S");
+    let sill = json!({"material": "Test block", "thickness": 40, "overhang": 50});
+    let sills = |s: &Session| surround::sills(&s.model, s.model.elements.get(o).unwrap()).len();
+    // One of the other side leaves the board where it is.
+    change(&mut s, json!({"outer_sill": sill}));
+    assert_eq!((sills(&s), window_at(&s, o, 3000.3, -195.3, 888.0)), (1, vec!["Test concrete"]));
+    change(&mut s, json!({"inner_sill": sill, "inner_reveal": {"widen": 90, "shape": "straight"}}));
+    assert_eq!(sills(&s), 2);
+    for (x, y) in [(3000.3, -195.3), (3000.3, -245.3), (2315.3, -195.3), (3685.3, -195.3)] {
+        assert_eq!(window_at(&s, o, x, y, 888.0), ["Test block"], "{x} {y}: the surround's alone, as wide as the reveal");
+        assert!(solid_at(&s, x, y, 888.0).is_empty(), "{x} {y}: in its recess");
+    }
+    // The board went 30 past the jamb, into the wall: nothing is cut there for it any more.
+    change(&mut s, json!({"inner_reveal": null}));
+    assert_eq!(solid_at(&s, 2380.3, -195.3, 888.0), ["Test plaster"]);
     let e = s.model.elements.get(o).unwrap();
-    assert_eq!(surround::sills(&s.model, e).len(), 1, "the outer one alone");
+    assert_eq!(surround::sill_from(&s.model, e, false), Some("S"));
+    assert!(s.model.opening_pieces(e).iter().all(|p| p.material != "Test concrete"));
+    let body = surround::body(&s.model, w).unwrap();
+    assert_eq!(body.boards.len(), 2, "each side's is counted once");
+    // Turned round, the board is outside, where it gives way too.
+    run(&mut s, "modify", json!({"id": o, "flip_facing": true}));
+    assert!(s.model.opening_pieces(s.model.elements.get(o).unwrap()).iter().all(|p| p.material != "Test concrete"));
+    // With no sill in the surround the window has its board again.
+    run(&mut s, "modify", json!({"id": o, "flip_facing": false}));
+    change(&mut s, json!({"inner_sill": null}));
     assert_eq!(window_at(&s, o, 3000.3, -195.3, 888.0), ["Test concrete"]);
-    assert!(window_at(&s, o, 3000.3, -245.3, 888.0).is_empty(), "nothing of the surround's inside");
-    assert_eq!(window_at(&s, o, 3000.3, 240.3, 888.0), ["Test block"], "its outer sill stays");
-    run(&mut s, "modify", json!({"id": o, "values": {"Sill Board": false}}));
-    assert_eq!(surround::sills(&s.model, s.model.elements.get(o).unwrap()).len(), 2);
-    assert_eq!(window_at(&s, o, 3000.3, -245.3, 888.0), ["Test block"]);
 }
 
 #[test]
@@ -808,4 +824,115 @@ fn a_raised_door_keeps_its_own_threshold_in_the_recess() {
     assert_eq!(solid_at(&s, 3000.3, 195.3, 70.), ["Test render"]);
     let expected = (6000. * 3000. - 900. * 2100.) * 410. - 900. * 165. * 25.;
     assert!((surround::body(&s.model, w).unwrap().volume() - expected).abs() < 1.);
+}
+
+/// The surround `S` with its head turned and a subframe of block, numbered past the wall's own four layers: layer 4.
+fn subframed(more: Value) -> (Session, Id, Id) {
+    let (mut s, w, o) = turned();
+    let mut p = json!({"head": true, "subframe": {"material": "Test block"}});
+    p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    change(&mut s, p);
+    (s, w, o)
+}
+
+#[test]
+fn a_subframe_stands_on_the_masonry_and_the_layers_end_against_it() {
+    for more in [json!({}), json!({"inner_reveal": {"widen": 50, "shape": "straight"}}), json!({"inner_reveal": {"widen": 80}})] {
+        let (s, w, _) = subframed(more.clone());
+        let k = cut(&s, w, 1500.0).unwrap();
+        for y in [-24.3, 0.7, 24.3] {
+            for x in [2350.7, 2365.3, 2379.3, 2381.3, 2399.3] {
+                assert_eq!(at(&k, x, y), [4], "{more}: behind the frame, {x} {y}");
+                assert_eq!(at(&k, 6000.0 - x, y), [4], "{more}: the other jamb, {x} {y}");
+            }
+            assert_eq!(at(&k, 2349.3, y), [2], "{more}: the masonry it is fixed to");
+        }
+        let round = [(2399.3, 25.7), (2365.3, 25.7), (2399.3, -25.7)].map(|(x, y)| at(&k, x, y));
+        assert_eq!(round, [[0], [1], [3]], "{more}: render and wool end against it outside, the plaster inside");
+        for (z, y, what) in [
+            (2405.0, 0.7, "Test block"),
+            (2445.0, 0.7, "Test block"),
+            (2455.0, 0.7, "Test concrete"),
+            (2405.0, 25.7, "Test render"),
+            (2435.0, 25.7, "Test wool"),
+            (2405.0, -25.7, "Test plaster"),
+        ] {
+            assert_eq!(solid_at(&s, 3000.3, y, z), [what], "{more}: under the lintel, {z} {y}");
+        }
+    }
+}
+
+#[test]
+fn an_insulation_turned_from_inside_ends_against_the_subframe_too() {
+    let mut s = project(true);
+    let layer = |f: &str, m: &str, t: f64| json!({"function": f, "material": m, "thickness": t});
+    let layers = [
+        layer("finish", "Test render", 20.0),
+        layer("structure", "Test block", 250.0),
+        layer("thermal", "Test wool", 120.0),
+        layer("finish", "Test plaster", 20.0),
+    ];
+    run(&mut s, "type", json!({"category": "wall", "name": "Coat", "layers": layers}));
+    let inside = json!({"layers": 2, "thicknesses": [null, 30]});
+    change(&mut s, json!({"outside": {"layers": 1}, "inside": inside, "head": true, "subframe": {"material": "Test plaster"}}));
+    let w = wall(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    run(&mut s, "window", json!({"at": [3000, 0], "type": "W", "surround": "S"}));
+    let k = cut(&s, w, 1500.0).unwrap();
+    for y in [-24.3, 0.7, 24.3] {
+        assert_eq!((at(&k, 2395.3, y), at(&k, 2355.3, y), at(&k, 2345.3, y)), (vec![4], vec![4], vec![1]), "{y}");
+    }
+    assert_eq!((at(&k, 2395.3, 25.7), at(&k, 2395.3, -25.7), at(&k, 2365.3, -25.7)), (vec![0], vec![3], vec![2]));
+    assert_eq!(solid_at(&s, 3000.3, 0.7, 2405.0), ["Test plaster"]);
+}
+
+#[test]
+fn a_subframe_follows_its_frame_and_nothing_is_left_open_or_twice() {
+    for more in [
+        json!({}),
+        json!({"sill_return": true}),
+        json!({"omit_jambs": true}),
+        json!({"head": false}),
+        json!({"outside": {"layers": 1, "depth": 60}}),
+    ] {
+        let (mut s, w, o) = subframed(more.clone());
+        framed_object(&mut s);
+        run(&mut s, "modify", json!({"id": o, "object": "Framed", "variant": "A", "surround": "S", "frame_offset": -50}));
+        let [lo, hi] = surround::frame(&s.model, s.model.elements.get(o).unwrap()).unwrap();
+        let k = cut(&s, w, 1500.0);
+        if more.get("omit_jambs").is_none() {
+            let k = k.unwrap();
+            assert_eq!((at(&k, 2395.3, lo + 1.3), at(&k, 2395.3, hi - 1.3)), (vec![4], vec![4]), "{more}");
+            assert_eq!(at(&k, 2395.3, lo - 1.3), [3], "{more}");
+        }
+        let under = solid_at(&s, 3000.3, (lo + hi) / 2.0, 870.0);
+        // With nothing turned there the wall is as it was: this frame stands in its wool.
+        let bottom = if more.get("sill_return").is_some() { "Test block" } else { "Test wool" };
+        assert_eq!(under, [bottom], "{more}: the subframe's bottom, or the wall's own");
+        for z in [860.0, 890.0, 1500.0, 2410.0, 2430.0] {
+            let Some(k) = cut(&s, w, z) else { continue };
+            for x in (2200..2390).step_by(7) {
+                for y in (-200..200).step_by(9) {
+                    assert_eq!(at(&k, f64::from(x) + 0.3, f64::from(y) + 0.7).len(), 1, "{more}: {x} {y} {z}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_subframe_is_counted_and_kept_in_a_file_and_takes_nothing_from_the_opening() {
+    use openarchistudio_core::takeoff;
+    let (mut s, w, _) = subframed(json!({}));
+    let volume = |s: &Session| surround::body(&s.model, w).unwrap().volume();
+    let with = volume(&s);
+    let rows = takeoff::eval(&s.model, &takeoff::Takeoff { by: takeoff::By::Layer, ..Default::default() }).unwrap().rows;
+    let row = rows.iter().find(|r| r.material == "Test block" && r.thickness == Some(50.0)).expect("the subframe's row");
+    // Both jambs and the head over them, 50 by the leaf's 50.
+    let made = (2.0 * 1500.0 + 1300.0) * 50.0 * 50.0;
+    assert!((row.volume_m3.unwrap() * 1e9 - made).abs() < 1.0, "{:?}", row.volume_m3);
+    let back = openarchistudio_core::model::Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(back.types.opening_surround, s.model.types.opening_surround);
+    assert!(s.execute("type", &json!({"category": "opening surround", "name": "S", "subframe": {"material": "Nope"}})).is_err());
+    change(&mut s, json!({"subframe": null}));
+    assert!((with - volume(&s)).abs() < 1.0, "it has the wall's own place");
 }

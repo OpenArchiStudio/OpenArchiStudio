@@ -66,6 +66,17 @@ pub struct Surround {
     /// The sill board inside, from the frame in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner_sill: Option<Sill>,
+    /// The subframe the frame is fixed in, between it and the masonry. None: the thinner return goes on behind the frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subframe: Option<Subframe>,
+}
+
+/// A subframe: as thick as the thicker of the returns, so that it stands on the masonry, and as deep as the frame.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Subframe {
+    #[serde(default)]
+    pub material: String,
 }
 
 /// How an opening widens from its frame to the wall's interior face, at both jambs alike.
@@ -220,6 +231,9 @@ pub fn check_type(m: &Model, name: &str, t: &Surround) -> Result<(), String> {
             return Err(format!("{who}: {side} sill slope {} is from 0 to 100 mm in each 100", s.slope));
         }
         known(&s.material)?;
+    }
+    if let Some(f) = &t.subframe {
+        known(&f.material)?;
     }
     let Some(l) = &t.lintel else { return Ok(()) };
     size("lintel height", l.height, 1.0)?;
@@ -434,9 +448,16 @@ fn core(layers: &[Layer], bounds: &[f64]) -> Option<[f64; 2]> {
     span(&|l| l.function == Function::Structure).or_else(|| span(&|l| l.function != Function::Finish)).or_else(|| span(&|_| true))
 }
 
-/// What the surrounds of wall `id`'s doors and windows make of it, opening by opening, and the materials of their lintels, each
-/// once.
+/// What the surrounds of wall `id`'s doors and windows make of it, opening by opening, and the materials of their lintels and
+/// subframes, each once.
 fn found(m: &Model, id: Id) -> (Vec<Patch>, Vec<&str>) {
+    /// The place of `material` past the wall's own layers.
+    fn place<'a>(added: &mut Vec<&'a str>, material: &'a str) -> usize {
+        added.iter().position(|x| *x == material).unwrap_or_else(|| {
+            added.push(material);
+            added.len() - 1
+        })
+    }
     let (mut out, mut lintels) = (Vec::new(), Vec::new());
     let Some(w) = m.wall(id).filter(|w| takes(m, w)) else { return (out, lintels) };
     let (layers, guid, bounds) = (m.type_layers("wall", &w.type_name), m.guid(id), walls::boundaries(m, w));
@@ -444,16 +465,18 @@ fn found(m: &Model, id: Id) -> (Vec<Patch>, Vec<&str>) {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
         let Some(s) = name_of(m, e).filter(|_| o.host == guid).and_then(|n| m.types.opening_surround.get(n)) else { continue };
         let Some(hole) = rectangle(m, w, e, o) else { continue };
-        let Turning { patches: turned, wide, widened, .. } = turning(m, (w, e), (layers, &bounds), s, &hole).unwrap_or_default();
+        let Turning { patches: mut turned, subframe, wide, widened, .. } =
+            turning(m, (w, e), (layers, &bounds), s, &hole).unwrap_or_default();
+        if let Some(f) = s.subframe.as_ref().filter(|_| !subframe.is_empty()) {
+            let layer = layers.len() + place(&mut lintels, &f.material);
+            turned.extend(subframe.into_iter().map(|p| Patch { layer, ..p }));
+        }
         let between = between_sills(m, (w, e), layers, s);
         let Some((l, [lo, hi])) = s.lintel.as_ref().zip(core(layers, &bounds)) else {
             out.extend(turned.into_iter().chain(between));
             continue;
         };
-        let of = lintels.iter().position(|x| *x == l.material.as_str()).unwrap_or_else(|| {
-            lintels.push(l.material.as_str());
-            lintels.len() - 1
-        });
+        let of = place(&mut lintels, &l.material);
         // Whole, and level on the thicker of the returns under it; on the other side the opening goes up to it.
         let (past, foot) = (if s.omit_jambs { 0.0 } else { wide } + widened + l.bearing, hole.top + if s.head { wide } else { 0.0 });
         out.push(Patch {
@@ -490,7 +513,7 @@ pub fn around(m: &Model, id: Id) -> Vec<Patch> {
     found(m, id).0
 }
 
-/// Wall `id`'s layers as [`Patch::layer`] counts them: its type's, and after them one for each material its lintels are of.
+/// Wall `id`'s layers as [`Patch::layer`] counts them: its type's, and after them one for each material its lintels and subframes are of.
 pub fn layers(m: &Model, id: Id) -> Cow<'_, [Layer]> {
     let Some(w) = m.wall(id) else { return Cow::Borrowed(&[]) };
     let own = m.type_layers("wall", &w.type_name);
@@ -507,6 +530,8 @@ pub fn layers(m: &Model, id: Id) -> Cow<'_, [Layer]> {
 #[derive(Default)]
 struct Turning {
     patches: Vec<Patch>,
+    /// The subframe's parts, their layer not yet given: the jambs, the head and the bottom, where the layers turn.
+    subframe: Vec<Patch>,
     /// How far the core steps back from it, at the thicker of its returns.
     wide: f64,
     /// How much wider it is at the interior face, each side.
@@ -548,6 +573,11 @@ fn turning(
         stop_in = stop_in.min(stop_out);
     }
     let [near, far] = leaf([lo, hi], (ext, int));
+    // A subframe fixed to the masonry fills the place behind the frame: what turns ends against it, each side's at its own face.
+    if s.subframe.is_some() {
+        stop_out = s.outside.depth.map_or(far, |d| (ext - d).max(far));
+        stop_in = s.inside.depth.map_or(near, |d| (int + d).min(near));
+    }
     // Under a lintel, which lies level, the thicker goes over the whole frame, and the other side goes up to it from there on. Its
     // returns come down behind the frame too, as thick as they are.
     let inside_up = wide_in <= wide_out;
@@ -568,7 +598,12 @@ fn turning(
     let out = std::cell::RefCell::new(Vec::new());
     for (side, stop, outside) in [(&outer, stop_out, true), (&inner, stop_in, false)] {
         let higher = up && outside != inside_up;
-        let over_stop = if up { back } else { stop };
+        let over_stop = match () {
+            () if !up => stop,
+            () if higher || s.subframe.is_none() => back,
+            () if outside => far,
+            () => near,
+        };
         let (head, mut past) = (hole.top + if higher { rise } else { 0.0 }, 0.0);
         for &(k, thick) in side {
             // From the layer's outer side, its own band, to where it stops: an L with the band.
@@ -671,7 +706,24 @@ fn turning(
         // From a little under the head, so that no skin is left between the two.
         open.push((mirrored(start, hole), [hole.top - 1.0, hole.top + rise]));
     }
-    Some(Turning { patches: out.into_inner(), wide, widened, open, inner_gap })
+    let mut subframe = Vec::new();
+    if s.subframe.is_some() && wide > LEAST && far - near > LEAST {
+        let side = if s.omit_jambs { 0.0 } else { wide };
+        let mut part = |s: [f64; 2], z: [f64; 2]| {
+            subframe.push(Patch { layer: 0, s: [s; 2], off: [near, far], z, turned: Some(wide) });
+        };
+        if !s.omit_jambs {
+            part([hole.s0 - side, hole.s0], [hole.bottom, hole.top]);
+            part([hole.s1, hole.s1 + side], [hole.bottom, hole.top]);
+        }
+        if s.head {
+            part([hole.s0 - side, hole.s1 + side], [hole.top, hole.top + wide]);
+        }
+        if s.sill_return {
+            part([hole.s0 - side, hole.s1 + side], [hole.bottom - wide, hole.bottom]);
+        }
+    }
+    Some(Turning { patches: out.into_inner(), subframe, wide, widened, open, inner_gap })
 }
 
 /// The outline whose one side is `start`, along the wall and across it, and whose other is the same at the hole's other jamb.
@@ -813,8 +865,18 @@ fn own_boards(m: &Model, w: &Wall, e: &Element, bottom: f64) -> Vec<Board> {
     m.opening_pieces(e).into_iter().filter_map(board).collect()
 }
 
-/// The sills of door or window `e`, and its hole, in a wall that takes its surround. On a side where its own object has a sill
-/// board there is that one alone.
+/// The surround that gives door or window `e` its sill on one side of the wall, the exterior one where `outer`: its object's own
+/// board there isn't built ([`Model::opening_pieces`]), so that there is one sill a side.
+pub fn sill_from<'a>(m: &'a Model, e: &'a Element, outer: bool) -> Option<&'a str> {
+    let (Element::Door(o) | Element::Window(o)) = e else { return None };
+    let name = name_of(m, e)?;
+    let s = m.types.opening_surround.get(name)?;
+    if outer { s.outer_sill.as_ref() } else { s.inner_sill.as_ref() }?;
+    let w = m.wall(o.host).filter(|w| takes(m, w))?;
+    rectangle(m, w, e, o).map(|_| name)
+}
+
+/// The sills of door or window `e`, and its hole, in a wall that takes its surround.
 fn placed<'a>(m: &'a Model, e: &'a Element) -> Option<(&'a Wall, walls::Hole, Vec<Placed<'a>>)> {
     if m.types.opening_surround.values().all(|s| s.outer_sill.is_none() && s.inner_sill.is_none()) {
         return None;
@@ -844,12 +906,7 @@ fn placed<'a>(m: &'a Model, e: &'a Element) -> Option<(&'a Wall, walls::Hole, Ve
             z: hole.bottom,
         })
     };
-    let own = if s.outer_sill.is_some() || s.inner_sill.is_some() { own_boards(m, w, e, hole.bottom) } else { Vec::new() };
-    let all: Vec<_> = [one(&s.outer_sill, ext, 1.0, Vec::new()), one(&s.inner_sill, int, -1.0, gap)]
-        .into_iter()
-        .flatten()
-        .filter(|p| !own.iter().any(|b| b.outer == (p.edge > p.frame)))
-        .collect();
+    let all: Vec<_> = [one(&s.outer_sill, ext, 1.0, Vec::new()), one(&s.inner_sill, int, -1.0, gap)].into_iter().flatten().collect();
     (!all.is_empty()).then_some((w, hole, all))
 }
 

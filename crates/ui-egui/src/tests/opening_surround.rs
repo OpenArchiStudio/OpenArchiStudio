@@ -25,6 +25,7 @@ fn a_new_surround_is_made_from_a_window_and_given_to_it() {
     assert_eq!(field(&h, id, "surround"), json!("Opening Surround 1"), "{}", h.state().status.text);
     let turned = Turned { layers: 1, ..Default::default() };
     assert_eq!(one(&h, "Opening Surround 1").outside, turned);
+    assert_eq!(one(&h, "Opening Surround 1").subframe, Some(Default::default()), "a new one has a subframe");
     press(&mut h, "Edit Opening Surround");
     let all: Vec<_> = h.get_all_by_role_and_label(Role::CheckBox, "Lintel").collect();
     all.last().expect("the lintel's box").click_accesskit();
@@ -56,7 +57,7 @@ fn a_new_surround_is_made_from_a_window_and_given_to_it() {
     assert_eq!((sill.thickness, sill.overhang, sill.sides, sill.slope), (30.0, 40.0, 0.0, 2.5));
     let reveal = made.inner_reveal.expect("a reveal");
     assert_eq!((reveal.widen, reveal.shape), (60.0, openarchistudio_core::surround::RevealShape::Splayed));
-    assert!(made.head && !made.fixed_hole && made.inner_sill.is_none());
+    assert!(made.head && !made.fixed_hole && made.inner_sill.is_none() && made.subframe.is_some());
     let lintel = one(&h, "Opening Surround 1").lintel.expect("a lintel");
     assert_eq!((lintel.height, lintel.bearing, lintel.depth), (200.0, 250.0, None), "{}", h.state().status.text);
 }
@@ -75,4 +76,33 @@ fn a_window_has_its_type_s_surround_its_own_or_none() {
     assert_eq!((name(&h), field(&h, id, "surround")), (None, json!("")));
     choose(&mut h, "Opening Surround", "By Type");
     assert_eq!(name(&h).as_deref(), Some("Coat"));
+}
+
+#[test]
+fn a_window_s_settings_say_when_the_surround_makes_its_sill() {
+    let surround =
+        |sill: &str| format!("type {{\"category\": \"opening surround\", \"name\": \"Coat\", \"{sill}\": {{\"thickness\": 30}}}}");
+    for (sill, said) in [("inner_sill", true), ("outer_sill", false)] {
+        // A wall of no layers takes no surround.
+        let layers = r#"type {"category": "wall", "name": "Layered", "layers": [{"function": "structure", "thickness": 200}, {"function": "finish", "thickness": 20}]}"#;
+        let (mut h, id) = picked(&format!("{}\n{layers}", surround(sill)));
+        let wall = ids(&h, "wall")[0];
+        h.state_mut().session.execute("modify", &json!({"id": wall, "type": "Layered"})).unwrap();
+        let p = json!({"id": id, "object": "Casement Window", "variant": "1200 x 1500", "surround": "Coat"});
+        h.state_mut().session.execute("modify", &p).unwrap();
+        let m = &h.state().session.model;
+        let given = openarchistudio_core::surround::sill_from(m, m.elements.get(id).unwrap(), false);
+        assert_eq!(given.is_some(), said, "{sill}");
+        h.run();
+        assert_eq!(h.query_by_label("Not used: “Coat” makes the sill").is_some(), said, "{sill}: in Properties");
+        h.state_mut().open_element_settings();
+        h.run();
+        // Properties lists the board too, so its page in the dialog is looked for by turning them all.
+        let mut found = false;
+        for _ in 0..7 {
+            found |= h.query_by_label_contains("“Coat” makes the sill here").is_some();
+            press(&mut h, ">");
+        }
+        assert_eq!(found, said, "{sill}: in the window's settings");
+    }
 }

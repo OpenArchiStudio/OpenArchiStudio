@@ -83,6 +83,22 @@ pub(crate) fn row(ui: &mut Ui, m: &Model, ids: &[Id], of_type: bool, label: egui
     asked
 }
 
+/// Whether parameter `name` of a window is the switch of its own sill board.
+pub(crate) fn is_board(m: &Model, name: &str) -> bool {
+    name == "Sill Board" || name == m.language.word("Sill Board")
+}
+
+/// The surround whose sill takes the place of window `e`'s own board: the library's is on the inside until the window is turned
+/// round.
+pub(crate) fn replaced<'a>(m: &'a Model, e: &'a Element) -> Option<&'a str> {
+    let Element::Window(o) = e else { return None };
+    surround::sill_from(m, e, o.flip_facing)
+}
+
+pub(crate) fn sill_note(surround: &str) -> String {
+    tf(msg!("The opening surround “{}” makes the sill here, so the window's own sill board isn't used."), &[surround])
+}
+
 /// A placed opening's own surround in its Settings.
 pub(crate) fn choice(ui: &mut Ui, m: &Model, own: &mut Option<String>) {
     let (none, by_type) = (t("None"), t(msg!("By Type")));
@@ -173,6 +189,9 @@ pub(crate) struct SurroundRows {
     jambs: bool,
     sill_return: bool,
     fixed_hole: bool,
+    /// Whether the frame is fixed in a subframe, and its material.
+    subframe: bool,
+    subframe_material: String,
     /// How much the opening widens inside each side, and whether at once.
     widen: Length,
     straight: bool,
@@ -246,7 +265,13 @@ impl SurroundRows {
     pub(crate) fn new(m: &Model, name: &str) -> SurroundRows {
         // A new one turns the layer at each face, round the jambs and the head.
         let one = surround::Turned { layers: 1, ..Default::default() };
-        let new = || surround::Surround { outside: one.clone(), inside: one.clone(), head: true, ..Default::default() };
+        let new = || surround::Surround {
+            outside: one.clone(),
+            inside: one.clone(),
+            head: true,
+            subframe: Some(surround::Subframe::default()),
+            ..Default::default()
+        };
         let s = m.types.opening_surround.get(name).cloned().unwrap_or_else(new);
         let side = |x: &surround::Turned| {
             let thick = x.thicknesses.iter().map(|v| Length::new(m.units, *v)).collect();
@@ -261,6 +286,8 @@ impl SurroundRows {
             jambs: !s.omit_jambs,
             sill_return: s.sill_return,
             fixed_hole: s.fixed_hole,
+            subframe: s.subframe.is_some(),
+            subframe_material: s.subframe.as_ref().map(|f| f.material.clone()).unwrap_or_default(),
             widen: Length::new(m.units, s.inner_reveal.as_ref().map(|r| r.widen)),
             straight: s.inner_reveal.as_ref().is_some_and(|r| r.shape == surround::RevealShape::Straight),
             sills: [&s.outer_sill, &s.inner_sill].map(|s| SillRows::new(m.units, s.as_ref())),
@@ -299,6 +326,10 @@ impl SurroundRows {
             let mut shown = given.get(usize::from(self.fixed_hole)).cloned().unwrap_or_default();
             tb.pick(t(msg!("Size Given Is Of")), &mut shown, &given);
             self.fixed_hole = given.get(1) == Some(&shown);
+            tb.check(t(msg!("Subframe Behind the Frame")), &mut self.subframe);
+            if self.subframe {
+                material_row(tb, &mut self.subframe_material, materials);
+            }
         }
         for (i, (sill, label)) in self.sills.iter_mut().zip([t(msg!("Outer Sill")), t(msg!("Inner Sill"))]).enumerate() {
             if GROUPS.get(4 + i) == Some(&group) {
@@ -339,6 +370,7 @@ impl SurroundRows {
             None => Value::Null,
         };
         (p["head"], p["fixed_hole"]) = (json!(self.head), json!(self.fixed_hole));
+        p["subframe"] = if self.subframe { json!({"material": self.subframe_material}) } else { Value::Null };
         for (key, sill) in ["outer_sill", "inner_sill"].into_iter().zip(&self.sills) {
             p[key] = sill.params(units)?;
         }

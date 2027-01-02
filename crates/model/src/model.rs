@@ -9363,9 +9363,17 @@ impl Model {
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
         let mirrored = fx * fy < 0.0;
-        let half = if o.frame_offset == 0.0 { 0.0 } else { self.wall(o.host).map_or(0.0, |w| self.opening_depth_at(w, o.offset)) / 2.0 };
+        let half = self.wall(o.host).map_or(0.0, |w| self.opening_depth_at(w, o.offset)) / 2.0;
+        // Where the opening's surround has a sill, the object's own board on that side gives way to it.
+        let replaced = |pc: &Piece| {
+            o.object.is_some()
+                && !self.types.opening_surround.is_empty()
+                && crate::surround::board_edge(pc, half, 0.0)
+                    .is_some_and(|edge| crate::surround::sill_from(self, e, fy * edge > 0.0).is_some())
+        };
         let pieces = pieces
             .into_iter()
+            .filter(|pc| !replaced(pc))
             .map(|mut pc| {
                 // The frame moves in the wall; the edge of a sill board is measured from the wall's face, and stays.
                 let edge = crate::surround::board_edge(&pc, half, fy * o.frame_offset);

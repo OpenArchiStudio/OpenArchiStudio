@@ -5114,6 +5114,14 @@ impl BimApp {
                 }
             }
             ui.end_row();
+            if crate::surround_ui::is_board(&self.session.model, &p.name)
+                && let Some(name) = self.session.model.elements.get(id).and_then(|e| crate::surround_ui::replaced(&self.session.model, e))
+            {
+                ui.label("");
+                let note = RichText::new(tf(msg!("Not used: “{}” makes the sill"), &[name])).color(pal().muted);
+                ui.add(egui::Label::new(note).wrap()).on_hover_text(crate::surround_ui::sill_note(name));
+                ui.end_row();
+            }
         }
         change
     }

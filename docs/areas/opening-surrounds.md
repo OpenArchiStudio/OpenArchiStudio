@@ -17,7 +17,7 @@ under its head, the lintel over it and the sills under it. Archicad turns a comp
   `Model::type_layers`, wherever a place comes from `run_on`. A turned layer's pattern runs across the wall (`Skins::turned`), and shows
   at every scale the layer's own does, however thin it is there.
 - **The head.** With `head` the layers go round the top as round the jambs, each layer's corner whole. A lintel is then whole and
-  level on the thicker of the returns, which go over the whole frame; on the other side, the inside as a rule, the opening goes up
+  level on the thicker of the returns, which go over the whole frame (with a subframe, up to it); on the other side, the inside as a rule, the opening goes up
   to the lintel from behind the frame, its own returns under it and down the back of the frame (`surround::turning`).
 - **The reveal.** `inner_reveal` widens the opening inside, each side by `widen` at the interior face: `splayed`, little by little
   from the frame, or `straight`, at once behind it. The inside's layers follow it, and the inner sill is as wide. One that would
@@ -35,8 +35,9 @@ under its head, the lintel over it and the sills under it. Archicad turns a comp
 - **A window's own sill board**, such as the library windows' `Sill Board`, needs no surround. Any flat box of a door's or a
   window's object that lies under the opening and goes past one face of the wall is one (`surround::own_boards`). The wall is cut
   where it stands, so it is seen as far as the frame. With a `frame_offset` the end by the frame moves and the edge keeps its
-  distance from the wall's face (`surround::board_edge`). On a side where the object has a board, the surround's sill is left
-  out: there is one sill a side. Curved and slanted walls and curtain walls aren't cut. For a straight, upright layered wall
+  distance from the wall's face (`surround::board_edge`). Where the surround has a sill
+  on that side, the object's board isn't built and the surround's takes its place (`surround::sill_from`): there is one sill a side,
+  and the window's settings say so. Curved and slanted walls and curtain walls aren't cut. For a straight, upright layered wall
   with rectangular openings and no attachments or solid operations, IFC and material takeoff include the recess even when
   the project has no surrounds. The board itself belongs to the opening.
 - **The size.** As it starts, the size of the door or the window is the opening's, and the masonry's hole is the larger. With
@@ -46,6 +47,11 @@ under its head, the lintel over it and the sills under it. Archicad turns a comp
 - **The frame** is found in the object's solids at a jamb, half way up (`surround::frame`), and follows `frame_offset`; an opening
   with no object has it in the wall's middle. Where layers turn from both sides, the thinner return runs on behind the frame to the
   other's, unless its depth is given.
+- **The subframe.** `subframe` ({material}) is what the frame is fixed in: it stands on the masonry, as thick as the thicker of the
+  returns and as deep as the frame, in the jambs, over the head and under the opening where the layers turn there. The layers of each
+  side end against it or at their own face of the frame, so neither insulation nor a finish goes behind the frame. A surround made in
+  the window starts with one; with none, as in projects made before it, the thinner return runs on behind the frame as above. It is
+  counted with the wall, a layer numbered past the type's own as a lintel's is.
 - **Where.** Straight, upright walls of layers, unframed, with no profile, cuts or curtain grid, and rectangular openings, an object's
   void included. Any other wall or opening is left as it is.
 - **Edges.** Jambs are enabled unless `omit_jambs` is true. Set `head` and `sill_return` independently. With a fixed hole,

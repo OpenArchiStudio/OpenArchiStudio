@@ -1523,6 +1523,14 @@ fn door_count(ui: &mut Ui, m: &Model, d: &mut Dialog, f: &ObjectDefinition) {
     d.edits.extend(set);
 }
 
+/// The surround whose sill takes the place of the placed window's own board, as the dialog has the window now.
+fn sill_of_surround(m: &Model, d: &Dialog) -> Option<String> {
+    let mut e = m.elements.get(*d.ids.first()?)?.clone();
+    let (Element::Door(o) | Element::Window(o)) = &mut e else { return None };
+    (o.surround, o.flip_facing) = (d.surround.clone(), d.facing);
+    crate::surround_ui::replaced(m, &e).map(str::to_owned)
+}
+
 fn opening_controls(ui: &mut Ui, m: &Model, f: &ObjectDefinition, d: &mut Dialog) {
     if d.category == "component"
         || d.object.is_empty()
@@ -1931,6 +1939,13 @@ fn parameter_rows(ui: &mut Ui, m: &Model, f: &ObjectDefinition, d: &mut Dialog, 
                 let k = m.language.word(name);
                 key == k || !f.parameters.iter().any(|p| p.name == k) || value(k, &d.edits).as_bool() == Some(true)
             });
+        // Beside the board's own switch, whether its parameters have a page or are listed with the others.
+        if !dimensions
+            && crate::surround_ui::is_board(m, key)
+            && let Some(name) = sill_of_surround(m, d)
+        {
+            ui.label(crate::surround_ui::sill_note(&name));
+        }
         let mut v = value(key, &d.edits);
         let old = v.clone();
         let range = p.input_range(states.get(key));
