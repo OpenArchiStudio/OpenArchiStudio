@@ -833,7 +833,7 @@ impl Project<'_> {
                     Some(_) => return Err("unsupported arc revision".into()),
                     None => 160,
                 };
-                circular_arc(data, at)?
+                detail_arc(data, at)?
             } else {
                 let [x, y, a, b] = data.point(layout.map_or(164, |l| l.line_at(data, false)))?;
                 openarchistudio_core::curves::Curve::line(P2(x, y), P2(a, b))
@@ -887,22 +887,72 @@ impl Project<'_> {
     }
 }
 
-fn circular_arc(v: Data<'_>, at: usize) -> Result<openarchistudio_core::curves::Curve> {
+fn detail_arc(v: Data<'_>, at: usize) -> Result<openarchistudio_core::curves::Curve> {
     use openarchistudio_core::curves::Curve;
     let [x, y] = v.point(at)?;
     let centre = P2(x, y);
     let radius = v.mm(at + 16)?;
-    require(radius > 0. && (v.number(at + 32)? - 1.).abs() < 1e-8, "unsupported elliptical arc")?;
-    if v.byte(at + 89)? == 1 {
+    let ratio = v.number(at + 32)?;
+    require(radius > 0. && ratio > 0., "invalid arc axes")?;
+    let whole = v.byte(at + 89)? == 1;
+    let sign = if v.byte(at + 88)? == 1 { -1. } else { 1. };
+    if (ratio - 1.).abs() >= 1e-8 {
+        let angle = v.number(at + 24)?;
+        let radii = [radius, sign * radius / ratio];
+        // The directions stored with an arc aren't ellipse parameters.
+        // Recover those from the actual endpoints in the rotated basis.
+        // A signed second radius preserves the start and end arrowheads.
+        let ends = if whole {
+            None
+        } else {
+            let [x, y, a, b] = v.point(at + 56)?;
+            Some([P2(x, y), P2(a, b)])
+        };
+        let (s, c) = angle.sin_cos();
+        let parameter = |p: P2| {
+            let d = p - centre;
+            (d.dot(P2(-s, c)) / radii[1]).atan2(d.dot(P2(c, s)) / radii[0]).to_degrees()
+        };
+        let span = ends.map(|pair| pair.map(parameter));
+        let curve = Curve::Ellipse { centre, radii, angle: angle.to_degrees(), span };
+        curve.check("elliptical arc")?;
+        if let Some([start, end]) = ends {
+            require(curve.start().dist(start) <= 0.001 && curve.end().dist(end) <= 0.001, "inconsistent ellipse endpoints")?;
+        }
+        return Ok(curve);
+    }
+    if whole {
         return Ok(Curve::Circle { centre, radius });
     }
     let [x, y, a, b] = v.point(at + 56)?;
     let begin = v.number(at + 40)?;
     let end = v.number(at + 48)?;
-    let sign = if v.byte(at + 88)? == 1 { -1. } else { 1. };
     let sweep = sign * ((end - begin) * sign).to_degrees().rem_euclid(360.);
     require(sweep.abs() > 1e-6, "empty circular arc")?;
     Ok(Curve::arc(P2(x, y), P2(a, b), sweep))
+}
+
+#[test]
+fn rotated_ellipses_keep_their_axes_and_directed_endpoints() {
+    let mut data = vec![0; 90];
+    let values = [3., 4., 2., std::f64::consts::FRAC_PI_2, 2., 0., 0., 3., 6., 4., 4.];
+    for (i, value) in values.iter().enumerate() {
+        data[8 * i..8 * i + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    data[89] = 1;
+    let full = detail_arc(Data(&data), 0).unwrap();
+    assert!(full.at(90.).dist(P2(2000., 4000.)) < 1e-8);
+    data[89] = 0;
+    for (reflected, sweep) in [(0, 270.), (1, 90.)] {
+        data[88] = reflected;
+        let arc = detail_arc(Data(&data), 0).unwrap();
+        assert!(arc.start().dist(P2(3000., 6000.)) < 1e-8);
+        assert!(arc.end().dist(P2(4000., 4000.)) < 1e-8);
+        let (start, end) = arc.domain();
+        assert!((end - start - sweep).abs() < 1e-8);
+    }
+    data[72..80].copy_from_slice(&5f64.to_le_bytes());
+    assert!(detail_arc(Data(&data), 0).is_err());
 }
 
 // The arrow record stores two independently styled heads and a visibility
