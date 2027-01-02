@@ -50,6 +50,9 @@ pub struct StairParts {
     pub supports: bool,
     pub finishes: bool,
     pub path: bool,
+    pub direction_text: bool,
+    pub reflected_path: bool,
+    pub reflected_supports: bool,
     pub cut_mark: bool,
     pub numbers: bool,
 }
@@ -66,6 +69,9 @@ impl Default for StairParts {
             supports: true,
             finishes: true,
             path: true,
+            direction_text: true,
+            reflected_path: true,
+            reflected_supports: true,
             cut_mark: true,
             numbers: true,
         }
@@ -74,7 +80,8 @@ impl Default for StairParts {
 impl StairParts {
     /// Same order as the subcategories on a drawing.
     pub fn symbols(self) -> [bool; 9] {
-        [self.runs, self.risers, self.landings, self.supports, self.finishes, self.path, self.cut_mark, self.numbers, self.headroom]
+        let (supports, path) = if self.ceiling { (self.reflected_supports, self.reflected_path) } else { (self.supports, self.path) };
+        [self.runs, self.risers, self.landings, supports, self.finishes, path, self.cut_mark, self.numbers && !self.ceiling, self.headroom]
     }
 }
 

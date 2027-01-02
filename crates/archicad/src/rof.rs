@@ -725,7 +725,8 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
         fields[18] = 3;
         fields[20] = if plan { 1 } else { 2 };
         fields[21] = if plan { 2 } else { 1 };
-        fields[22] = if plan { 1 } else { 3 };
+        fields[22] = if plan { 5 } else { 0xe3 };
+        fields[26] = if plan { 0xe0 } else { 1 };
         fields[55] = 1;
         fields[57] = if plan { 3 } else { 2 };
         fields[61] = if plan { 0x25 } else { 0x5a };
@@ -819,6 +820,8 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     assert_eq!((model.curtain.frames, model.curtain.panels), (PartDetail::Schematic, PartDetail::Full));
     assert!(plan.stair.ceiling && !plan.stair.schematic && plan.stair.path && !plan.stair.numbers);
     assert!(!model.stair.ceiling && model.stair.schematic && model.stair.path && model.stair.numbers);
+    assert!(plan.stair.direction_text && !plan.stair.supports && !plan.stair.reflected_path && plan.stair.reflected_supports);
+    assert!(!model.stair.direction_text && model.stair.supports && model.stair.reflected_path && !model.stair.reflected_supports);
     assert_eq!((plan.railing.detail, model.railing.detail), (PartDetail::Schematic, PartDetail::Simplified));
     assert!(plan.railing.posts && !plan.railing.inner_posts && plan.railing.balusters && !plan.railing.panels);
     assert!(!plan.railing.top_rail && plan.railing.handrails && !plan.railing.rails);

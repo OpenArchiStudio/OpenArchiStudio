@@ -482,17 +482,22 @@ pub(super) fn parts(ui: &mut Ui, parts: &mut openarchistudio_core::model_options
             let ui = &mut cols[1];
             ui.strong(t(msg!("Stair symbol")));
             choice(ui, &mut s.ceiling, &[(false, msg!("Floor plan")), (true, msg!("Reflected ceiling plan"))]);
+            let (supports, path) =
+                if s.ceiling { (&mut s.reflected_supports, &mut s.reflected_path) } else { (&mut s.supports, &mut s.path) };
             for (name, on) in [
                 (msg!("Flights"), &mut s.runs),
                 (msg!("Risers"), &mut s.risers),
                 (msg!("Landings"), &mut s.landings),
-                (msg!("Supports"), &mut s.supports),
+                (msg!("Supports"), supports),
                 (msg!("Finishes"), &mut s.finishes),
-                (msg!("Walking line"), &mut s.path),
+                (msg!("Walking line"), path),
                 (msg!("Break mark"), &mut s.cut_mark),
-                (msg!("Numbering"), &mut s.numbers),
             ] {
                 ui.checkbox(on, t(name));
+            }
+            if !s.ceiling {
+                ui.checkbox(&mut s.numbers, t(msg!("Numbering")));
+                ui.checkbox(&mut s.direction_text, format!("{} / {}", t(msg!("UP")), t(msg!("DN"))));
             }
         });
     });

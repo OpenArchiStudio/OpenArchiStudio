@@ -976,6 +976,18 @@ fn model_options_draw_stair_and_railing_parts_without_changing_physical_solids()
     let reduced = drawing(m);
     assert!(count(&reduced, stair) < n);
     assert_eq!(count(&reduced, rail), 0);
+    // The direction label has its own switch, even with no arrow.
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.direction_text = false;
+    let plain = count(&drawing(m), stair);
+    assert!(plain < count(&reduced, stair));
+    let symbols = &mut m.model_options.sets.get_mut(&scheme).unwrap().parts.stair;
+    symbols.direction_text = true;
+    symbols.ceiling = true;
+    let reflected = count(&drawing(m), stair);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.reflected_path = false;
+    assert!(count(&drawing(m), stair) < reflected);
+    m.model_options.sets.get_mut(&scheme).unwrap().parts.stair.ceiling = false;
+    assert_eq!(count(&drawing(m), stair), count(&reduced, stair));
     let headroom = StairPart::Headroom.tag();
     assert!(!Look::of_3d(m).shows_part(stair, headroom));
     let saved = m.with_model_options(Some(scheme));

@@ -96,10 +96,18 @@ fn component_options(v: Data<'_>, count_at: usize, mut partial: impl FnMut(&str)
         let stair = &mut parts.stair;
         stair.schematic = bytes[20] == 2;
         stair.ceiling = bytes[21] == 2;
-        // The plan symbol mask is independent of the model geometry.
-        // Do not turn off the treads when the plan omits their numbers.
-        stair.path = bytes[22] & 1 != 0;
-        stair.numbers = bytes[22] & 2 != 0;
+        // The two symbol masks survive switching between the floor plan
+        // and reflected ceiling. Neither changes the physical treads.
+        let (plan, reflected) = (bytes[22], bytes[26]);
+        stair.path = plan & 1 != 0;
+        stair.numbers = plan & 2 != 0;
+        stair.direction_text = plan & 4 != 0;
+        stair.supports = plan & 0xe0 != 0;
+        stair.reflected_path = reflected & 1 != 0;
+        stair.reflected_supports = reflected & 0xe0 != 0;
+        if [plan, reflected].iter().any(|bits| !matches!(bits & 0xe0, 0 | 0xe0)) {
+            partial("individual stair support symbols combined");
+        }
     } else {
         partial("unsupported stair component settings");
     }

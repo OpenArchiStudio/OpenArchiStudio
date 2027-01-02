@@ -8947,6 +8947,7 @@ pub(crate) struct StairSubs {
     paint: [Option<crate::graphics::Override>; 9],
     ways: Option<crate::model::PlanShows>,
     ceiling: bool,
+    direction_text: bool,
     /// Which of a railing's parts' subcategories ([`crate::graphics::RAILING_SUBS`]) it hides.
     railing: [bool; 4],
     symbols: crate::model_options::RailingParts,
@@ -8958,18 +8959,22 @@ impl StairSubs {
     pub(crate) fn of(m: &Model, key: impl Key) -> StairSubs {
         let fade = crate::graphics::Fade::of(m);
         let own = crate::graphics::graphics_of(m, key);
+        let resolved = own.map(|g| g.resolved(m));
         let members = m.model_options.plan_parts(own.and_then(|g| g.model_options_id));
+        let ways = resolved.as_ref().and_then(|g| g.stairs);
+        let mut stair = members.stair;
+        stair.ceiling &= ways.is_none();
         let mut out = StairSubs {
-            hidden: members.stair.symbols().map(|show| !show),
+            hidden: stair.symbols().map(|show| !show),
             symbols: members.railing,
-            ceiling: members.stair.ceiling,
+            ways,
+            ceiling: stair.ceiling,
+            direction_text: stair.direction_text && !stair.ceiling,
             fade,
             ..StairSubs::default()
         };
-        let Some(own) = own else { return out };
-        let g = own.resolved(m);
-        out.ways = g.stairs;
-        out.ceiling &= g.stairs.is_none();
+        let Some(g) = resolved else { return out };
+        out.direction_text &= !g.hides(crate::graphics::StairPart::Path.key());
         for (i, sub) in crate::graphics::STAIR_SUBS.iter().enumerate() {
             out.hidden[i] |= g.hides(sub);
             out.paint[i] = g.categories.get(*sub).filter(|o| !o.projection.is_empty() || o.halftone).cloned();
@@ -9089,17 +9094,17 @@ fn stair(d: &mut Drawing, m: &Model, st: &Stair, level: impl Key, subs: &StairSu
     if let (Some(look), Some((_, l))) = (&up, over) {
         flights(d, m, st, l, floor(l) + high, look);
     }
-    if subs.hides(P::Path) {
+    if subs.hides(P::Path) && !subs.direction_text {
         return;
     }
     let from = d.prims.len();
-    let marks = kind.map_or((crate::model::ArrowHead::default(), crate::model::WalkStart::default()), |t| (t.arrow, t.walk_start));
+    let marks = (!subs.hides(P::Path)).then(|| kind.map_or_else(Default::default, |t| (t.arrow, t.walk_start)));
     let rounded = kind.is_some_and(|t| t.walk_rounded);
     let walk_marked = |d: &mut Drawing, m: &Model, line: &[(P2, f64)], up: bool, marks| {
         if rounded {
-            walk_marked(d, m, &round_corners(line, kind.map_or(0.0, |_| st.width / 2.0)), up, marks)
+            walk_marked(d, m, &round_corners(line, kind.map_or(0.0, |_| st.width / 2.0)), up, marks, subs.direction_text)
         } else {
-            walk_marked(d, m, line, up, marks)
+            walk_marked(d, m, line, up, marks, subs.direction_text)
         }
     };
     match (over.filter(|_| up.is_some()), under.filter(|_| seen.is_some())) {
@@ -9142,7 +9147,14 @@ fn round_corners(line: &[(P2, f64)], r: f64) -> Vec<(P2, f64)> {
 }
 
 /// A stair's walk line with the marks its type gives it: the head at its top, the mark at its foot, and UP or DN.
-fn walk_marked(d: &mut Drawing, m: &Model, line: &[(P2, f64)], up: bool, (head, foot): (crate::model::ArrowHead, crate::model::WalkStart)) {
+fn walk_marked(
+    d: &mut Drawing,
+    m: &Model,
+    line: &[(P2, f64)],
+    up: bool,
+    marks: Option<(crate::model::ArrowHead, crate::model::WalkStart)>,
+    direction_text: bool,
+) {
     use crate::model::{ArrowHead, WalkStart};
     let mut pts: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     pts.dedup_by(|a, b| a.dist(*b) < 1e-6);
@@ -9150,39 +9162,42 @@ fn walk_marked(d: &mut Drawing, m: &Model, line: &[(P2, f64)], up: bool, (head, 
         pts.reverse();
     }
     let (Some(&first), Some(&second), [.., before, last]) = (pts.first(), pts.get(1), pts.as_slice()) else { return };
-    let label = m.language.word(if up { msg!("UP") } else { msg!("DN") });
-    d.line(&pts, Pen::PROJECTION, INK, false);
-    let (a, b) = (d.view.px(*before), d.view.px(*last));
-    let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
-    let (x, y) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
-    let (long, wide) = (d.px(10.0), d.px(4.0));
-    let (l, r) = ((b.0 - x * long - y * wide, b.1 - y * long + x * wide), (b.0 - x * long + y * wide, b.1 - y * long - x * wide));
-    let width = d.width(Pen::PROJECTION);
-    match head {
-        ArrowHead::Filled => d.push(Prim::Fill { alpha: 255, rings: vec![vec![b, l, r]], color: INK }),
-        ArrowHead::Open => d.stroke(vec![l, b, r], Pen::PROJECTION, INK, None, false),
-        ArrowHead::Hollow => d.stroke(vec![b, l, r], Pen::PROJECTION, INK, None, true),
-        ArrowHead::Tick => {
-            let (p, q) = ((b.0 - y * wide * 1.5, b.1 + x * wide * 1.5), (b.0 + y * wide * 1.5, b.1 - x * wide * 1.5));
-            d.stroke(vec![p, q], Pen::PROJECTION, INK, None, false);
+    if let Some((head, foot)) = marks {
+        d.line(&pts, Pen::PROJECTION, INK, false);
+        let (a, b) = (d.view.px(*before), d.view.px(*last));
+        let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
+        let (x, y) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+        let (long, wide) = (d.px(10.0), d.px(4.0));
+        let (l, r) = ((b.0 - x * long - y * wide, b.1 - y * long + x * wide), (b.0 - x * long + y * wide, b.1 - y * long - x * wide));
+        match head {
+            ArrowHead::Filled => d.push(Prim::Fill { alpha: 255, rings: vec![vec![b, l, r]], color: INK }),
+            ArrowHead::Open => d.stroke(vec![l, b, r], Pen::PROJECTION, INK, None, false),
+            ArrowHead::Hollow => d.stroke(vec![b, l, r], Pen::PROJECTION, INK, None, true),
+            ArrowHead::Tick => {
+                let (p, q) = ((b.0 - y * wide * 1.5, b.1 + x * wide * 1.5), (b.0 + y * wide * 1.5, b.1 - x * wide * 1.5));
+                d.stroke(vec![p, q], Pen::PROJECTION, INK, None, false);
+            }
+            ArrowHead::None => {}
         }
-        ArrowHead::None => {}
+        let s = d.view.px(first);
+        let ring = |k: f32| -> Vec<(f32, f32)> {
+            (0..16)
+                .map(|i| {
+                    let t = i as f32 / 16.0 * std::f32::consts::TAU;
+                    (s.0 + k * t.cos(), s.1 + k * t.sin())
+                })
+                .collect()
+        };
+        match foot {
+            WalkStart::Dot => d.push(Prim::Fill { alpha: 255, rings: vec![ring(d.px(2.5))], color: INK }),
+            WalkStart::Circle => d.stroke(ring(d.px(3.5)), Pen::PROJECTION, INK, None, true),
+            WalkStart::None => {}
+        }
     }
-    let _ = width;
-    let s = d.view.px(first);
-    let ring = |k: f32| -> Vec<(f32, f32)> {
-        (0..16)
-            .map(|i| {
-                let t = i as f32 / 16.0 * std::f32::consts::TAU;
-                (s.0 + k * t.cos(), s.1 + k * t.sin())
-            })
-            .collect()
-    };
-    match foot {
-        WalkStart::Dot => d.push(Prim::Fill { alpha: 255, rings: vec![ring(d.px(2.5))], color: INK }),
-        WalkStart::Circle => d.stroke(ring(d.px(3.5)), Pen::PROJECTION, INK, None, true),
-        WalkStart::None => {}
+    if !direction_text {
+        return;
     }
+    let label = m.language.word(if up { msg!("UP") } else { msg!("DN") });
     let (a, b) = (d.view.px(first), d.view.px(second));
     let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-3);
     let (x, y) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
@@ -9540,7 +9555,7 @@ fn ramp(d: &mut Drawing, m: &Model, r: &Ramp, level: impl Key, no_fill: bool) ->
     match kind {
         Some(t) => {
             let walk = if t.walk_rounded { round_corners(&l.walk, r.width / 2.0) } else { l.walk.clone() };
-            walk_marked(d, m, &walk, own, (t.arrow, t.walk_start));
+            walk_marked(d, m, &walk, own, Some((t.arrow, t.walk_start)), true);
         }
         None => walk(d, m, &l.walk, own),
     }

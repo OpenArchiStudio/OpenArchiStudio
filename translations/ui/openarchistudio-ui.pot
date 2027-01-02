@@ -7823,6 +7823,7 @@ msgid "Cyrillic Upper"
 msgstr ""
 
 #: crates/drawing/src/render.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
 msgid "DN"
 msgstr ""
 
@@ -31477,6 +31478,7 @@ msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
 #: crates/drawing/src/render.rs
+#: crates/ui-egui/src/select_title_block/sketch.rs
 msgid "UP"
 msgstr ""
 
