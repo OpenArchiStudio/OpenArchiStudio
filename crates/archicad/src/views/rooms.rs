@@ -235,7 +235,7 @@ impl Zones {
                 sort.push(Sort { field: name.into(), descending: false });
             }
         }
-        let mut format = index::page_format(scheme, &columns, Vec::new())?;
+        let mut format = index::scheme_format(scheme, &columns)?;
         format.level_headings = sort.first().is_some_and(|s| s.field == "Level")
             && grouped_levels(scheme, columns.end, fields[2].total, &project.session.model).unwrap_or(false);
         let grouped = format.level_headings;
@@ -342,20 +342,15 @@ fn quantity(
         }],
         grouped: true,
         filters,
-        sheet_index: Some(index::page_format(b, columns, Vec::new())?),
+        sheet_index: Some(index::scheme_format(b, columns)?),
         ..Default::default()
     })
 }
 
 pub(super) fn criteria(b: Data<'_>, kind: f64) -> Result<(usize, usize)> {
     let dialect = schedules::Criteria::new(b)?;
-    let name = b.int(81)?;
-    require(name <= 65536, "schedule name")?;
-    let code = b.int(87 + 2 * name)?;
-    require(code <= 65536, "schedule code")?;
-    let offset = 2 * (name + code);
-    let at = 153 + offset;
-    let count = b.int(140 + offset)?;
+    let at = index::first_criterion(b)?;
+    let count = b.int(at - 13)?;
     require(
         dialect.header == 0 && (1..=64).contains(&count) && b.short(at - 7)? == 1 && dialect.element(at)? == kind && dialect.flag(at)? == 1,
         "unsupported element schedule criteria",
@@ -576,6 +571,7 @@ mod tests {
             title_row: None,
             column_rules: true,
             omit_title: false,
+            omit_headings: false,
             omit_total: false,
             level_headings: true,
             alignment: vec![],
@@ -664,7 +660,14 @@ mod tests {
             b[at + 207..at + 223].copy_from_slice(&0x22c9b4857989ae41b7a2ed5db25821adu128.to_be_bytes());
         }
         b[p + 491..p + 497].copy_from_slice(&[4, 0, 1, 0, 0, 0]);
+        b[113..115].copy_from_slice(&[1, 0]);
+        let captions = read(&b).unwrap().sheet_index.unwrap();
+        assert!(captions.omit_title && !captions.omit_headings);
+        b[114] = 2;
+        assert!(read(&b).is_err());
+        b[114] = 1;
         let mut sc = read(&b).unwrap();
+        assert!(sc.sheet_index.as_ref().is_some_and(|page| page.omit_title && page.omit_headings));
         let mut s = Session::new();
         let m = s.model_mut();
         let level = m.guid(m.levels()[0].0);

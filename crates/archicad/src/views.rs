@@ -2542,9 +2542,9 @@ impl Project<'_> {
         let frame = match m.elements.get(source) {
             Some(Element::Schedule(sc)) if scale == 1. && polygon.is_empty() => {
                 sc.sheet_index.as_ref().map_or(frame, |index| {
-                    // A room list can start inside a larger paper frame. Its
+                    // A live list can start inside a larger paper frame. Its
                     // saved origin, not the blank margin, locates the table.
-                    if sc.of == "room"
+                    if sc.of != "sheet"
                         && origin.0 >= frame[0].0
                         && origin.1 <= frame[1].1
                         && origin.1 > frame[0].1

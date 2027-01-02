@@ -78,7 +78,7 @@ impl Project<'_> {
                 && !self.db.is(*operand, "project-property"),
             "length conversion does not reference its hidden measurement",
         )?;
-        let mut page = index::page_format(scheme, &columns, Vec::new())?;
+        let mut page = index::scheme_format(scheme, &columns)?;
         require(matches!(page.widths.as_slice(), [_, w, _] if *w == 0.) && page.alignment.len() == 3, "expected hidden quantity")?;
         page.widths.remove(1);
         page.alignment.remove(1);

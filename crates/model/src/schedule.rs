@@ -177,9 +177,12 @@ pub struct SheetIndex {
     pub title_row: Option<f64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub column_rules: bool,
-    /// Use the first row for column captions instead of a separate table title.
+    /// Omit the full-width table title on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub omit_title: bool,
+    /// A continuation can start with data without losing its editable captions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub omit_headings: bool,
     /// Keep a sum for each group without an extra grand total on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub omit_total: bool,

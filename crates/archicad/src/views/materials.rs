@@ -66,7 +66,7 @@ impl Project<'_> {
                 && scheme.byte(columns.end + 45)? == 1,
             "unsupported material list grouping",
         )?;
-        let mut page = index::page_format(scheme, &columns, Vec::new())?;
+        let mut page = index::scheme_format(scheme, &columns)?;
         require(
             matches!(page.widths.as_slice(), [_, w, _, _, _] if *w == 0.) && page.alignment.len() == 5,
             "expected hidden material owner",

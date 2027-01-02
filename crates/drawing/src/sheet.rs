@@ -783,9 +783,17 @@ fn sheet_index(
     // a millimetre changes which row should start the next column.
     let width = ((hi.0 - lo.0) * DENSITY) as f32;
     let across = ((width + 0.5) / table_width).floor().max(1.) as usize;
-    let per_column =
-        (((hi.1 - lo.1 - title_row) / index.row + 1e-8).floor() as usize).saturating_sub(usize::from(!index.omit_title)).max(1);
-    let title_row = title_row as f32 * k;
+    let title_height = if index.omit_title { 0. } else { title_row };
+    let heading_height = if index.omit_headings {
+        0.
+    } else if index.omit_title {
+        title_row
+    } else {
+        index.row
+    };
+    let per_column = (((hi.1 - lo.1 - title_height - heading_height) / index.row + 1e-8).floor() as usize).max(1);
+    let title_height = title_height as f32 * k;
+    let heading_height = heading_height as f32 * k;
     // A wider crop reveals unused paper. It must not move any existing
     // column. The template's gutter is 2 mm, limited by available space.
     let gap = ((width - table_width * across as f32) / across.saturating_sub(1).max(1) as f32).clamp(0., 2. * k);
@@ -826,20 +834,19 @@ fn sheet_index(
             d.stroke(vec![(left, top), (left + table_width, top)], Pen::FINE, ink, None, false);
         };
         rule(d, y);
-        let head = if index.omit_title { y } else { y + title_row };
-        let head_height = if index.omit_title { title_row } else { row };
+        let head = y + title_height;
         if !index.omit_title {
-            write(d, &title, &index.title, left, y + 0.5 * title_row, table_width, table::Align::Center);
+            write(d, &title, &index.title, left, y + 0.5 * title_height, table_width, table::Align::Center);
             rule(d, head);
         }
-        let top = head + head_height;
+        let top = head + heading_height;
         let bottom = top + chunk.len() as f32 * row;
         if index.column_rules {
             for edge in [left, left + table_width] {
                 d.stroke(vec![(edge, y), (edge, bottom)], Pen::FINE, ink, None, false);
             }
         }
-        for (r, cells) in std::iter::once(&t.headings).chain(chunk.iter()).enumerate() {
+        for (r, cells) in std::iter::once(&t.headings).chain(chunk.iter()).enumerate().skip(usize::from(index.omit_headings)) {
             let n = i * per_column + r;
             let (y0, y1) = if r == 0 { (head, top) } else { (top + (r - 1) as f32 * row, top + r as f32 * row) };
             let cy = (y0 + y1) * 0.5;
@@ -848,7 +855,7 @@ fn sheet_index(
                 rule(d, y1);
                 continue;
             }
-            let style = if r == 0 && index.omit_title { &title } else { &body };
+            let style = if r == 0 && (index.omit_title || sc.of != "sheet") { &title } else { &body };
             let mut start = left;
             for (j, (text, &width)) in cells.iter().zip(&columns).enumerate() {
                 if j != 0 && index.column_rules {

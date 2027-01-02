@@ -47,11 +47,30 @@ struct Index {
     layouts: Vec<Id>,
 }
 
-pub(super) fn page_format(
-    v: Data<'_>,
-    columns: &report_fields::Columns,
-    sheets: Vec<openarchistudio_core::ids::Guid>,
-) -> Result<SheetIndex> {
+pub(super) fn first_criterion(v: Data<'_>) -> Result<usize> {
+    let name = v.int(81)?;
+    require(name <= 65536, "schedule name")?;
+    let code = v.int(87 + 2 * name)?;
+    require(code <= 65536, "schedule code")?;
+    Ok(153 + 2 * (name + code))
+}
+
+/// Placed element, surface and component lists have two independent
+/// switches before the criteria. A copied list may retain the original
+/// title and captions even when neither is printed.
+pub(super) fn scheme_format(v: Data<'_>, columns: &report_fields::Columns) -> Result<SheetIndex> {
+    require(v.short(43)? == 130, "unsupported schedule page format")?;
+    let first = first_criterion(v)?;
+    let mut page = page_format(v, columns, Vec::new())?;
+    let [title @ 0..=1, headings @ 0..=1] = v.bytes(first - 40, 2)? else {
+        return Err("unsupported schedule headings".into());
+    };
+    page.omit_title = *title == 1;
+    page.omit_headings = *headings == 1;
+    Ok(page)
+}
+
+fn page_format(v: Data<'_>, columns: &report_fields::Columns, sheets: Vec<openarchistudio_core::ids::Guid>) -> Result<SheetIndex> {
     let (title, body, column_rules) = cells(v, columns.title_at, v.short(43)? == 131)?;
     let widths = columns.headings.iter().map(|&p| v.number(p + 12 + 2 * v.int(p)?)).collect::<Result<Vec<_>>>()?;
     let mut alignment = Vec::new();
@@ -84,6 +103,7 @@ pub(super) fn page_format(
         column_rules,
         alignment,
         omit_title,
+        omit_headings: false,
         omit_total: false,
         level_headings: false,
         widths,

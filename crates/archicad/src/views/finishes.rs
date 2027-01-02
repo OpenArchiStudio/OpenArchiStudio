@@ -14,11 +14,8 @@ pub(super) enum Attribute {
 
 pub(super) fn selection(b: Data<'_>, attributes: &HashMap<usize, String>, kind: Attribute) -> Result<Vec<String>> {
     let c = schedules::Criteria::new(b)?;
-    let name = b.int(81)?;
-    require(c.header == 0 && name <= 65536, "unsupported finish scheme")?;
-    let code = b.int(87 + 2 * name)?;
-    require(code <= 65536, "finish scheme code")?;
-    let first = 153 + 2 * (name + code);
+    require(c.header == 0, "unsupported finish scheme")?;
+    let first = index::first_criterion(b)?;
     let count = b.int(first - 13)?;
     let owners: &[f64] = match kind {
         Attribute::Surface => &[1.],
@@ -83,7 +80,7 @@ impl Project<'_> {
                 && scheme.byte(columns.end + 45)? == 0,
             "unsupported finish layout",
         )?;
-        let mut page = index::page_format(scheme, &columns, Vec::new())?;
+        let mut page = index::scheme_format(scheme, &columns)?;
         page.omit_total = !area.total;
         let fields = [("Surface", surface), ("Area", area)]
             .into_iter()
