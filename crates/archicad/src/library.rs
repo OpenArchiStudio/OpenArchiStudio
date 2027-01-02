@@ -63,6 +63,73 @@ fn global_tables(v: Data<'_>, count_at: usize) -> Result<Vec<GlobalTable<'_>>> {
     Ok(tables)
 }
 
+/// The three component records immediately precede the library table
+/// count in both supported directories. Their offsets from the name
+/// differ between versions. Keep each group's fallback independent.
+fn component_options(v: Data<'_>, count_at: usize, mut partial: impl FnMut(&str)) -> model_options::Parts {
+    use model_options::{PartDetail, Parts};
+    let mut parts = Parts::default();
+    let Some(bytes) = count_at.checked_sub(89).and_then(|at| v.bytes(at, 89).ok()) else {
+        partial("truncated model component settings");
+        return parts;
+    };
+    let data = Data(bytes);
+    if data.short(0) == Ok(1) {
+        let mut detail = |at, frame| match data.int(at) {
+            Ok(0) => PartDetail::Hidden,
+            Ok(1) if frame => {
+                partial("axis-only curtain frames shown schematically");
+                PartDetail::Schematic
+            }
+            Ok(2) => PartDetail::Schematic,
+            Ok(3) => PartDetail::Simplified,
+            Ok(4) => PartDetail::Full,
+            _ => {
+                partial("unknown curtain component detail");
+                PartDetail::Full
+            }
+        };
+        parts.curtain.frames = detail(2, true);
+        parts.curtain.panels = detail(6, false);
+    } else {
+        partial("unsupported curtain component settings");
+    }
+
+    if data.short(18) == Ok(3) && matches!(bytes[20], 1 | 2) && matches!(bytes[21], 1 | 2) {
+        let stair = &mut parts.stair;
+        stair.schematic = bytes[20] == 2;
+        stair.ceiling = bytes[21] == 2;
+        // The plan symbol mask is independent of the model geometry.
+        // Do not turn off the treads when the plan omits their numbers.
+        stair.path = bytes[22] & 1 != 0;
+        stair.numbers = bytes[22] & 2 != 0;
+    } else {
+        partial("unsupported stair component settings");
+    }
+
+    if data.short(55) == Ok(1) && matches!(bytes[57], 1..=3) && matches!(data.int(61), Ok(0..=127)) {
+        let railing = &mut parts.railing;
+        railing.detail = match bytes[57] {
+            1 => PartDetail::Full,
+            2 => PartDetail::Simplified,
+            _ => PartDetail::Schematic,
+        };
+        // Posts and inner posts share one drawing category. Likewise
+        // top rails, handrails and intermediate rails.
+        let mask = bytes[61];
+        railing.posts = mask & 0x11 != 0;
+        railing.rails = mask & 0x0e != 0;
+        railing.balusters = mask & 0x20 != 0;
+        railing.panels = mask & 0x40 != 0;
+        if !matches!(mask & 0x11, 0 | 0x11) || !matches!(mask & 0x0e, 0 | 0x0e) {
+            partial("individual railing symbols combined into post and rail groups");
+        }
+    } else {
+        partial("unsupported railing component settings");
+    }
+    parts
+}
+
 pub(super) fn combination_id(db: &Records, options: Data<'_>) -> Option<Id> {
     let owner = db.one(options, "view-model").ok()?;
     let id = db.link(owner, "model-globals").ok()?;
@@ -154,7 +221,8 @@ pub(super) fn model_globals<'a>(
             });
         }
         let key = native_guid(id);
-        book.sets.insert(key, Combination { name, ..Combination::default() });
+        let parts = component_options(v, name_and_offset.1, |why| partial(id, why));
+        book.sets.insert(key, Combination { name, parts, ..Combination::default() });
         if roles.contains(&"3DSC") {
             book.model = Some(key);
         }

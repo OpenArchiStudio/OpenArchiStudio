@@ -715,6 +715,21 @@ fn dimension_sources_keep_the_projection_for_a_missing_vertex_only_with_both_lin
 
 #[test]
 fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables() {
+    use openarchistudio_core::model_options::PartDetail;
+    let components = |data: &mut [u8], plan: bool| {
+        let start = data.len() - 89;
+        let fields = &mut data[start..];
+        fields[0] = 1;
+        fields[2] = if plan { 3 } else { 2 };
+        fields[6] = if plan { 0 } else { 4 };
+        fields[18] = 3;
+        fields[20] = if plan { 1 } else { 2 };
+        fields[21] = if plan { 2 } else { 1 };
+        fields[22] = if plan { 1 } else { 3 };
+        fields[55] = 1;
+        fields[57] = if plan { 3 } else { 2 };
+        fields[61] = if plan { 0x31 } else { 0x4e };
+    };
     let mut db = Records::default();
     let key = |n| Id::from_be_bytes([n; 16]);
     let mut add = |n, kind, mut bytes: Vec<u8>, links: &[u8]| {
@@ -760,6 +775,7 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
             data[54] = 1;
             data[58] = b'M';
         }
+        components(&mut data, plan);
         data.extend(1u32.to_le_bytes());
         data.extend(0x0001_0003u32.to_le_bytes());
         data.extend(1u32.to_le_bytes());
@@ -784,6 +800,7 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     snapshot[45] = 130;
     snapshot[47] = 3;
     snapshot[51] = 1;
+    components(&mut snapshot[..161], true);
     add(55, "model-globals", snapshot.clone(), &[]);
     snapshot[57 + 14] = 1;
     add(56, "model-globals", snapshot, &[]);
@@ -796,9 +813,19 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
     assert_eq!(book.sets.len(), 3);
     assert_eq!(book.sets[&book.plan.unwrap()].name, "P");
     assert_eq!(book.sets[&book.model.unwrap()].name, "M");
+    let plan = book.plan_parts(None);
+    let model = book.model_parts(None);
+    assert_eq!((plan.curtain.frames, plan.curtain.panels), (PartDetail::Simplified, PartDetail::Hidden));
+    assert_eq!((model.curtain.frames, model.curtain.panels), (PartDetail::Schematic, PartDetail::Full));
+    assert!(plan.stair.ceiling && !plan.stair.schematic && plan.stair.path && !plan.stair.numbers);
+    assert!(!model.stair.ceiling && model.stair.schematic && model.stair.path && model.stair.numbers);
+    assert_eq!((plan.railing.detail, model.railing.detail), (PartDetail::Schematic, PartDetail::Simplified));
+    assert_eq!(plan.railing.symbols(), [false, true, true, false]);
+    assert_eq!(model.railing.symbols(), [true, false, false, true]);
     assert!(super::library::combination_id(&db, db.get(key(58))).is_none());
     let saved = super::library::combination_id(&db, db.get(key(53))).unwrap();
     assert!(book.sets[&super::native_guid(saved)].name.is_empty());
+    assert_eq!(book.model_parts(Some(super::native_guid(saved))), plan);
     assert_eq!(globals.iter().filter(|g| g.plan || g.model).count(), 2);
     for g in globals.iter().filter(|g| g.plan || g.model) {
         assert!(g.library.revision.is_empty());
@@ -806,6 +833,20 @@ fn library_globals_belong_to_their_working_window_and_reject_incomplete_tables()
         let expected = if g.plan { 31 } else { 41 };
         assert_eq!((g.id, g.table[4]), (key(expected + 5), expected));
     }
+    // Unknown stair data must not replace the rest of the saved view
+    // with the active combination or discard its library settings.
+    let table_count = globals.len();
+    let stair_version = 161 - 89 + 18;
+    db.objects.get_mut(&key(55)).unwrap().1[stair_version] = 9;
+    let mut issues = Vec::new();
+    let (other, tables) = super::library::model_globals(&db, &progress, |id, why| issues.push((id, why.to_owned()))).unwrap();
+    assert_eq!(issues, [(saved, "unsupported stair component settings".to_owned())]);
+    let recovered = other.model_parts(Some(super::native_guid(saved)));
+    assert_eq!(recovered.stair, Default::default());
+    assert_eq!(recovered.curtain, plan.curtain);
+    assert_eq!(recovered.railing, plan.railing);
+    assert_eq!(tables.len(), table_count);
+    db.objects.get_mut(&key(55)).unwrap().1[stair_version] = 3;
     db.objects.get_mut(&key(46)).unwrap().1.pop();
     let mut errors = Vec::new();
     let (book, globals) = super::library::model_globals(&db, &progress, |id, _| errors.push(id)).unwrap();
